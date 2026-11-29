@@ -5,7 +5,6 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
-  Terminal,
   Timer,
 } from 'lucide-react';
 
@@ -67,83 +66,61 @@ export const TopBar: React.FC<TopBarProps> = ({
   };
 
   return (
-    <header className="sticky top-0 z-30 border-b border-zinc-800/80 bg-[#09090b]/85 backdrop-blur-md">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-        {/* Brand */}
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-400">
-            <Terminal className="h-4 w-4" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-semibold tracking-tight text-zinc-100">
-                CF Navigator
-              </span>
-              <span className="rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
-                v1.0
-              </span>
-            </div>
-            <p className="hidden text-[11px] text-zinc-500 sm:block">
-              Adaptive Codeforces Roadmap & Recommender
-            </p>
-          </div>
+    <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-[#09090b]/80 backdrop-blur-md">
+      <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-5 py-3">
+        {/* Minimal Brand */}
+        <div className="flex items-center gap-2">
+          <span className="h-2 w-2 rounded-full bg-zinc-100" />
+          <span className="text-sm font-medium tracking-tight text-zinc-100">
+            CF Navigator
+          </span>
         </div>
 
         {/* Handle Input */}
         <form
           onSubmit={handleSubmit}
-          className="flex flex-1 items-center justify-center gap-2 sm:max-w-md"
+          className="flex flex-1 items-center justify-center gap-1.5 sm:max-w-sm"
         >
           <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
             <input
               type="text"
               value={handleInput}
               onChange={(e) => onHandleInputChange(e.target.value)}
-              placeholder="Enter Codeforces handle (e.g. tourist, Petr)..."
-              className="w-full rounded-lg border border-zinc-800 bg-zinc-900/90 py-1.5 pl-8 pr-3 font-mono text-xs text-zinc-100 placeholder-zinc-500 outline-none transition focus:border-emerald-500/60 focus:ring-1 focus:ring-emerald-500/30"
+              placeholder="Codeforces handle..."
+              className="w-full rounded-md border border-white/[0.08] bg-zinc-900/60 py-1.5 pl-8 pr-3 font-mono text-xs text-zinc-100 placeholder-zinc-500 outline-none transition focus:border-zinc-500"
             />
           </div>
           <button
             type="submit"
             disabled={isLoading || !handleInput.trim()}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-medium text-zinc-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex items-center justify-center rounded-md bg-zinc-100 px-3 py-1.5 text-xs font-medium text-zinc-950 transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
           >
-            {isLoading ? (
-              <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              'Sync'
-            )}
+            {isLoading ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : 'Sync'}
           </button>
           {activeHandle && (
             <button
               type="button"
               onClick={onRefresh}
               disabled={isLoading}
-              title="Refresh live submissions"
-              className="rounded-lg border border-zinc-800 bg-zinc-900 p-1.5 text-zinc-400 transition hover:border-zinc-700 hover:text-zinc-200 disabled:opacity-50"
+              title="Refresh submissions"
+              className="rounded-md border border-white/[0.08] p-1.5 text-zinc-400 transition hover:border-zinc-700 hover:text-zinc-200 disabled:opacity-40"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} />
             </button>
           )}
         </form>
 
-        {/* 45m Practice Timer */}
-        <div className="flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900/80 px-2.5 py-1">
+        {/* Minimal Focus Timer */}
+        <div className="flex items-center gap-1 text-zinc-400">
           <Timer
             className={`h-3.5 w-3.5 ${
-              isDone
-                ? 'text-rose-400'
-                : isLow
-                  ? 'text-amber-400'
-                  : running
-                    ? 'text-emerald-400'
-                    : 'text-zinc-500'
+              isDone ? 'text-rose-400' : isLow ? 'text-amber-400' : running ? 'text-zinc-200' : 'text-zinc-500'
             }`}
           />
           <span
-            className={`font-mono text-xs font-medium tabular-nums ${
-              isDone ? 'text-rose-400' : isLow ? 'text-amber-300' : 'text-zinc-200'
+            className={`font-mono text-xs tabular-nums ${
+              isDone ? 'text-rose-400' : isLow ? 'text-amber-300' : 'text-zinc-300'
             }`}
             title="45-minute problem thinking timer"
           >
@@ -152,7 +129,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           <button
             type="button"
             onClick={() => setRunning((r) => !r)}
-            className="ml-1 rounded p-1 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100"
+            className="ml-0.5 rounded p-1 transition hover:bg-white/[0.06] hover:text-zinc-100"
             title={running ? 'Pause timer' : 'Start 45m timer'}
           >
             {running ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
@@ -163,8 +140,8 @@ export const TopBar: React.FC<TopBarProps> = ({
               setRunning(false);
               setSecondsLeft(DEFAULT_SECONDS);
             }}
-            className="rounded p-1 text-zinc-500 transition hover:bg-zinc-800 hover:text-zinc-200"
-            title="Reset timer to 45:00"
+            className="rounded p-1 text-zinc-500 transition hover:bg-white/[0.06] hover:text-zinc-200"
+            title="Reset timer"
           >
             <RotateCcw className="h-3 w-3" />
           </button>

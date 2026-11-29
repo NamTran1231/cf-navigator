@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Code2, Loader2, Sparkles, Terminal } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { ArrowUpRight, Loader2 } from 'lucide-react';
 import { TopBar } from './components/TopBar';
 import { OverviewStats } from './components/OverviewStats';
 import { ProblemRecommender } from './components/ProblemRecommender';
@@ -21,17 +21,16 @@ import {
 
 const SAVED_HANDLE_KEY = 'cf_nav_last_handle';
 
-const SAMPLE_HANDLES = [
-  { handle: 'tourist', label: 'tourist (Legendary GM)' },
-  { handle: 'jiangly', label: 'jiangly (Legendary GM)' },
-  { handle: 'Benq', label: 'Benq (Legendary GM)' },
-];
+const SAMPLE_HANDLES = ['tourist', 'jiangly', 'Benq'];
+
+type ActiveTab = 'practice' | 'roadmap' | 'analytics';
 
 export function App() {
   const [handleInput, setHandleInput] = useState<string>(() => {
     return localStorage.getItem(SAVED_HANDLE_KEY) || '';
   });
   const [activeHandle, setActiveHandle] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<ActiveTab>('practice');
   const [isLoading, setIsLoading] = useState(false);
   const [loadingStage, setLoadingStage] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -49,8 +48,6 @@ export function App() {
   const [recommendation, setRecommendation] = useState<RecommendationResult | null>(null);
   const [timerSignal, setTimerSignal] = useState(0);
 
-  const recommenderRef = useRef<HTMLDivElement>(null);
-
   const syncHandle = useCallback(
     async (rawHandle: string, forceProblemsetRefresh = false) => {
       const target = rawHandle.trim();
@@ -61,15 +58,15 @@ export function App() {
       setHandleInput(target);
 
       try {
-        setLoadingStage(`Fetching profile for "${target}"...`);
+        setLoadingStage(`Fetching ${target}...`);
         const user = await fetchUserInfo(target);
 
-        setLoadingStage('Scanning submission history & tag accuracy...');
+        setLoadingStage('Analyzing submissions...');
         const submissions = await fetchUserSubmissions(target);
 
         let problems = problemset;
         if (problems.length === 0 || forceProblemsetRefresh) {
-          setLoadingStage('Loading & caching Codeforces problemset...');
+          setLoadingStage('Loading problemset...');
           problems = await fetchProblemset(forceProblemsetRefresh);
           setProblemset(problems);
         }
@@ -103,7 +100,6 @@ export function App() {
     [problemset]
   );
 
-  // Auto-sync saved handle on initial load
   useEffect(() => {
     const saved = localStorage.getItem(SAVED_HANDLE_KEY);
     if (saved) {
@@ -131,7 +127,6 @@ export function App() {
     }
     let picked = pickRecommendedProblem(analysis, problemset, filter, nextSkipped);
     if (!picked) {
-      // Reset skip history if exhausted
       nextSkipped.clear();
       picked = pickRecommendedProblem(analysis, problemset, filter, nextSkipped);
     }
@@ -146,7 +141,7 @@ export function App() {
       roadmapNodeId: nodeId,
     };
     handleFilterChange(nextFilter);
-    recommenderRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setActiveTab('practice');
   };
 
   const handlePracticeTag = (tag: string) => {
@@ -159,8 +154,10 @@ export function App() {
       roadmapNodeId: filter.roadmapNodeId,
     };
     handleFilterChange(nextFilter);
-    recommenderRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setActiveTab('practice');
   };
+
+  const avatarUrl = analysis ? sanitizeHttpsUrl(analysis.user.avatar) : null;
 
   return (
     <div className="min-h-screen bg-[#09090b] text-zinc-100">
@@ -174,118 +171,110 @@ export function App() {
         timerSignal={timerSignal}
       />
 
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
-        {/* Error Banner */}
+      <main className="mx-auto max-w-5xl px-5 py-8">
         {error && (
-          <div className="mb-5 flex items-center gap-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">
-            <AlertTriangle className="h-4 w-4 shrink-0 text-rose-400" />
-            <span>{error}</span>
+          <div className="mb-6 rounded-md border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-300">
+            {error}
           </div>
         )}
 
-        {/* Loading State */}
         {isLoading && !analysis && (
-          <div className="flex flex-col items-center justify-center rounded-2xl border border-zinc-800 bg-zinc-900/40 py-24 text-center">
-            <Loader2 className="h-8 w-8 animate-spin text-emerald-400" />
-            <p className="mt-4 font-mono text-xs text-zinc-300">
-              {loadingStage || 'Syncing with Codeforces API...'}
-            </p>
-            <p className="mt-1 text-[11px] text-zinc-500">
-              Respecting Codeforces rate limits & caching problemset locally
+          <div className="flex flex-col items-center justify-center py-28 text-center">
+            <Loader2 className="h-5 w-5 animate-spin text-zinc-400" />
+            <p className="mt-3 font-mono text-xs text-zinc-400">
+              {loadingStage || 'Syncing...'}
             </p>
           </div>
         )}
 
-        {/* Empty Landing State */}
         {!isLoading && !analysis && (
-          <div className="bg-dev-grid mx-auto max-w-2xl rounded-2xl border border-zinc-800 bg-zinc-900/40 p-8 text-center sm:p-12">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-400">
-              <Terminal className="h-6 w-6" />
-            </div>
-            <h1 className="mt-5 text-2xl font-bold tracking-tight text-zinc-50">
-              Your Adaptive Codeforces Co-Pilot
+          <div className="mx-auto max-w-lg py-24 text-center">
+            <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">
+              Adaptive Codeforces practice.
             </h1>
-            <p className="mx-auto mt-2.5 max-w-lg text-sm leading-relaxed text-zinc-400">
-              Enter your Codeforces handle above to analyze your solved problems, detect weak
-              tags, unlock your beginner-to-specialist skill tree, and roll your optimal next
-              problem.
+            <p className="mt-2.5 text-sm leading-relaxed text-zinc-500">
+              Enter your handle above to analyze weak tags, track your roadmap, and pick your
+              optimal next problem.
             </p>
 
-            <div className="mt-6 flex flex-wrap items-center justify-center gap-2 text-xs text-zinc-400">
-              <span className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1">
-                <Sparkles className="h-3.5 w-3.5 text-emerald-400" />
-                Sweet-Spot Recommender
-              </span>
-              <span className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1">
-                <Code2 className="h-3.5 w-3.5 text-cyan-400" />
-                Spoiler-Free Tags
-              </span>
-              <span className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1">
-                Visual Skill-Tree Roadmap
-              </span>
-            </div>
-
-            <div className="mt-8 border-t border-zinc-800/80 pt-5">
-              <p className="text-[11px] uppercase tracking-wider text-zinc-500">
-                Or test instantly with a public handle
-              </p>
-              <div className="mt-3 flex flex-wrap justify-center gap-2">
-                {SAMPLE_HANDLES.map((s) => (
-                  <button
-                    key={s.handle}
-                    type="button"
-                    onClick={() => syncHandle(s.handle)}
-                    className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 font-mono text-xs text-zinc-300 transition hover:border-emerald-500/50 hover:text-emerald-300"
-                  >
-                    {s.label}
-                  </button>
-                ))}
-              </div>
+            <div className="mt-8 flex items-center justify-center gap-2">
+              <span className="text-xs text-zinc-600">Try:</span>
+              {SAMPLE_HANDLES.map((h) => (
+                <button
+                  key={h}
+                  type="button"
+                  onClick={() => syncHandle(h)}
+                  className="rounded-md border border-white/[0.08] px-2.5 py-1 font-mono text-xs text-zinc-400 transition hover:border-zinc-600 hover:text-zinc-100"
+                >
+                  {h}
+                </button>
+              ))}
             </div>
           </div>
         )}
 
-        {/* Active Dashboard */}
         {analysis && (
           <div className="space-y-6">
-            {/* Synced Handle Subheader */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            {/* Clean Profile Header */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3">
-                {sanitizeHttpsUrl(analysis.user.avatar) && (
+                {avatarUrl && (
                   <img
-                    src={sanitizeHttpsUrl(analysis.user.avatar)!}
+                    src={avatarUrl}
                     alt={analysis.user.handle}
                     referrerPolicy="no-referrer"
-                    className="h-9 w-9 rounded-lg border border-zinc-800 object-cover"
+                    className="h-8 w-8 rounded-full border border-white/[0.08] object-cover"
                   />
                 )}
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h1 className="font-mono text-lg font-bold text-zinc-50">
-                      {analysis.user.handle}
-                    </h1>
-                    <a
-                      href={`https://codeforces.com/profile/${encodeURIComponent(analysis.user.handle)}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-[11px] text-zinc-500 hover:text-emerald-400"
-                    >
-                      codeforces.com/profile/{analysis.user.handle} ↗
-                    </a>
-                  </div>
-                  <p className="text-xs text-zinc-500">
-                    {problemset.length.toLocaleString()} rated problems cached · synced{' '}
-                    {new Date(analysis.lastSyncedAt).toLocaleTimeString()}
-                  </p>
+                <div className="flex items-baseline gap-2.5">
+                  <h1 className="font-mono text-base font-semibold text-zinc-100">
+                    {analysis.user.handle}
+                  </h1>
+                  <a
+                    href={`https://codeforces.com/profile/${encodeURIComponent(analysis.user.handle)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-0.5 text-[11px] text-zinc-500 transition hover:text-zinc-300"
+                  >
+                    profile
+                    <ArrowUpRight className="h-3 w-3" />
+                  </a>
                 </div>
               </div>
+
+              {/* Minimal Tab Navigation */}
+              <nav className="flex items-center gap-1 border-b border-white/[0.06] sm:border-b-0">
+                {(
+                  [
+                    { id: 'practice', label: 'Next Problem' },
+                    { id: 'roadmap', label: 'Roadmap' },
+                    { id: 'analytics', label: 'Analytics' },
+                  ] as const
+                ).map((tab) => {
+                  const active = activeTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setActiveTab(tab.id)}
+                      className={`rounded-md px-3 py-1.5 text-xs transition ${
+                        active
+                          ? 'bg-white/[0.08] font-medium text-zinc-100'
+                          : 'text-zinc-500 hover:text-zinc-300'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </nav>
             </div>
 
-            {/* 1. Overview KPI Cards */}
+            {/* Compact Single-Row Stats Strip */}
             <OverviewStats analysis={analysis} />
 
-            {/* 2. Smart Problem Recommender + Upsolve Queue */}
-            <div ref={recommenderRef} className="scroll-mt-20">
+            {/* Active View */}
+            {activeTab === 'practice' && (
               <ProblemRecommender
                 analysis={analysis}
                 filter={filter}
@@ -294,20 +283,22 @@ export function App() {
                 onReroll={handleReroll}
                 onStartTimer={() => setTimerSignal((n) => n + 1)}
               />
-            </div>
+            )}
 
-            {/* 3. Visual Skill-Tree Roadmap */}
-            <RoadmapTree
-              roadmap={analysis.roadmapProgress}
-              activeNodeId={analysis.activeRoadmapNode.node.id}
-              onPracticeNode={handlePracticeNode}
-            />
+            {activeTab === 'roadmap' && (
+              <RoadmapTree
+                roadmap={analysis.roadmapProgress}
+                activeNodeId={analysis.activeRoadmapNode.node.id}
+                onPracticeNode={handlePracticeNode}
+              />
+            )}
 
-            {/* 4. Rating Distribution & Weakness Radar */}
-            <AnalyticsPanel
-              analysis={analysis}
-              onPracticeTag={handlePracticeTag}
-            />
+            {activeTab === 'analytics' && (
+              <AnalyticsPanel
+                analysis={analysis}
+                onPracticeTag={handlePracticeTag}
+              />
+            )}
           </div>
         )}
       </main>

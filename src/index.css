@@ -4,7 +4,7 @@
   body {
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
     background-color: #09090b;
-    color: #f4f4f5;
+    color: #fafafa;
   }
 
   code, pre, .font-mono {
@@ -12,13 +12,12 @@
   }
 }
 
-/* Custom dark scrollbar */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
 }
 ::-webkit-scrollbar-track {
-  background: #09090b;
+  background: transparent;
 }
 ::-webkit-scrollbar-thumb {
   background: #27272a;
@@ -26,12 +25,4 @@
 }
 ::-webkit-scrollbar-thumb:hover {
   background: #3f3f46;
-}
-
-/* Subtle grid background for skill tree canvas */
-.bg-dev-grid {
-  background-size: 28px 28px;
-  background-image:
-    linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
 }
