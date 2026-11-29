@@ -1,0 +1,376 @@
+import { CORE_TAGS, ROADMAP_NODES } from '../data/roadmap';
+import {
+  CFProblem,
+  CFSubmission,
+  CFUser,
+  RecommendationFilter,
+  RecommendationResult,
+  RoadmapNodeProgress,
+  TagStat,
+  UpsolveItem,
+  UserProfileAnalysis,
+} from '../types';
+import { getProblemKey, getProblemUrl } from './cfApi';
+
+function toLocalDayKey(unixSeconds: number): string {
+  const d = new Date(unixSeconds * 1000);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function analyzeProfile(
+  user: CFUser,
+  submissions: CFSubmission[]
+): UserProfileAnalysis {
+  const isUnrated = !user.rating || user.rating <= 0;
+  const effectiveRating = isUnrated ? 800 : Math.max(800, user.rating!);
+
+  const solvedMap = new Map<string, CFProblem>();
+  const failedMap = new Map<
+    string,
+    { problem: CFProblem; count: number; lastTime: number; lastVerdict: string }
+  >();
+
+  const tagSolvedSet = new Map<string, Set<string>>();
+  const tagSolvedRatings = new Map<string, number[]>();
+  const tagFailCount = new Map<string, number>();
+
+  for (const tag of CORE_TAGS) {
+    tagSolvedSet.set(tag, new Set());
+    tagSolvedRatings.set(tag, []);
+    tagFailCount.set(tag, 0);
+  }
+
+  const solvedDays = new Set<string>();
+  const todayKey = toLocalDayKey(Math.floor(Date.now() / 1000));
+  const solvedTodayKeys = new Set<string>();
+
+  for (const sub of submissions) {
+    const key = getProblemKey(sub.problem);
+    const verdict = sub.verdict || 'UNKNOWN';
+    const tags = sub.problem.tags || [];
+
+    if (verdict === 'OK') {
+      const dayKey = toLocalDayKey(sub.creationTimeSeconds);
+      solvedDays.add(dayKey);
+      if (dayKey === todayKey) {
+        solvedTodayKeys.add(key);
+      }
+
+      if (!solvedMap.has(key)) {
+        solvedMap.set(key, sub.problem);
+        for (const tag of tags) {
+          if (!tagSolvedSet.has(tag)) tagSolvedSet.set(tag, new Set());
+          if (!tagSolvedRatings.has(tag)) tagSolvedRatings.set(tag, []);
+          tagSolvedSet.get(tag)!.add(key);
+          if (sub.problem.rating) {
+            tagSolvedRatings.get(tag)!.push(sub.problem.rating);
+          }
+        }
+      }
+    } else if (verdict !== 'TESTING' && verdict !== 'COMPILATION_ERROR') {
+      for (const tag of tags) {
+        tagFailCount.set(tag, (tagFailCount.get(tag) || 0) + 1);
+      }
+      const existing = failedMap.get(key);
+      if (!existing) {
+        failedMap.set(key, {
+          problem: sub.problem,
+          count: 1,
+          lastTime: sub.creationTimeSeconds,
+          lastVerdict: verdict,
+        });
+      } else {
+        existing.count += 1;
+        if (sub.creationTimeSeconds > existing.lastTime) {
+          existing.lastTime = sub.creationTimeSeconds;
+          existing.lastVerdict = verdict;
+        }
+      }
+    }
+  }
+
+  // Rating distribution
+  const ratingDistribution: Record<number, number> = {};
+  for (const prob of solvedMap.values()) {
+    if (!prob.rating) continue;
+    const bucket = Math.min(2400, prob.rating);
+    ratingDistribution[bucket] = (ratingDistribution[bucket] || 0) + 1;
+  }
+
+  // Upsolve Queue (attempted, never solved, prefer rated & recent)
+  const upsolveQueue: UpsolveItem[] = [];
+  for (const [key, info] of failedMap.entries()) {
+    if (!solvedMap.has(key) && info.problem.contestId) {
+      upsolveQueue.push({
+        key,
+        problem: info.problem,
+        failedCount: info.count,
+        lastAttemptSeconds: info.lastTime,
+        lastVerdict: info.lastVerdict,
+      });
+    }
+  }
+  upsolveQueue.sort((a, b) => b.lastAttemptSeconds - a.lastAttemptSeconds);
+
+  // Tag Mastery & Weakness Scoring
+  const allTags = new Set<string>([...CORE_TAGS, ...tagSolvedSet.keys()]);
+  const tagStats: TagStat[] = [];
+
+  for (const tag of allTags) {
+    const solved = tagSolvedSet.get(tag)?.size || 0;
+    const failedAttempts = tagFailCount.get(tag) || 0;
+    const totalAttempts = solved + failedAttempts;
+    const acceptanceRate = totalAttempts > 0 ? Math.round((solved / totalAttempts) * 100) : 0;
+    const ratings = tagSolvedRatings.get(tag) || [];
+    const avgSolvedRating =
+      ratings.length > 0
+        ? Math.round(ratings.reduce((a, b) => a + b, 0) / ratings.length)
+        : 0;
+
+    // Weakness score: high if core tag has few solves, low accuracy, or low avg rating
+    const isCore = CORE_TAGS.includes(tag);
+    let weaknessScore = 0;
+    if (isCore) {
+      const scarcityPenalty = Math.max(0, 10 - solved) * 5;
+      const failPenalty = totalAttempts > 0 ? (100 - acceptanceRate) * 0.55 : 25;
+      const ratingGap =
+        avgSolvedRating > 0 ? Math.max(0, effectiveRating - avgSolvedRating) * 0.08 : 20;
+      weaknessScore = Math.round(scarcityPenalty + failPenalty + ratingGap);
+    } else {
+      weaknessScore = Math.round((totalAttempts > 0 ? (100 - acceptanceRate) * 0.4 : 0));
+    }
+
+    let status: TagStat['status'] = 'developing';
+    if (solved === 0 && failedAttempts === 0) {
+      status = 'untouched';
+    } else if (solved >= 8 && acceptanceRate >= 45) {
+      status = 'strong';
+    } else if ((failedAttempts >= 3 && acceptanceRate < 35) || solved <= 2) {
+      status = 'weak';
+    }
+
+    tagStats.push({
+      tag,
+      solved,
+      failedAttempts,
+      totalAttempts,
+      acceptanceRate,
+      avgSolvedRating,
+      weaknessScore,
+      status,
+    });
+  }
+
+  const coreTagStats = tagStats.filter((t) => CORE_TAGS.includes(t.tag));
+  const weakTags = [...coreTagStats]
+    .sort((a, b) => b.weaknessScore - a.weaknessScore)
+    .slice(0, 6);
+
+  const strongTags = [...tagStats]
+    .filter((t) => t.solved > 0)
+    .sort((a, b) => b.solved - a.solved || b.acceptanceRate - a.acceptanceRate)
+    .slice(0, 5);
+
+  // Roadmap Evaluation
+  const solvedList = Array.from(solvedMap.values());
+  const rawProgressMap = new Map<string, { solved: CFProblem[]; completed: boolean }>();
+
+  for (const node of ROADMAP_NODES) {
+    const matching = solvedList.filter((p) => {
+      if (!p.rating) return false;
+      const inRange = p.rating >= node.ratingMin && p.rating <= node.ratingMax + 100;
+      const tagMatch =
+        node.tags.length === 0 || p.tags.some((t) => node.tags.includes(t));
+      return inRange && tagMatch;
+    });
+    rawProgressMap.set(node.id, {
+      solved: matching,
+      completed: matching.length >= node.targetSolves,
+    });
+  }
+
+  let totalXp = 0;
+  let maxXp = 0;
+  let activeNodeAssigned = false;
+
+  const roadmapProgress: RoadmapNodeProgress[] = ROADMAP_NODES.map((node) => {
+    maxXp += node.xpReward;
+    const raw = rawProgressMap.get(node.id)!;
+    const solvedCount = raw.solved.length;
+    const percent = Math.min(100, Math.round((solvedCount / node.targetSolves) * 100));
+    totalXp += Math.round((percent / 100) * node.xpReward);
+
+    const prereqsDone = node.prerequisites.every((pid) => {
+      const pre = rawProgressMap.get(pid);
+      return pre && (pre.completed || pre.solved.length >= 4);
+    });
+
+    let status: RoadmapNodeProgress['status'] = 'locked';
+    if (raw.completed) {
+      status = 'completed';
+    } else if (prereqsDone || node.prerequisites.length === 0) {
+      if (!activeNodeAssigned) {
+        status = 'active';
+        activeNodeAssigned = true;
+      } else {
+        status = 'unlocked';
+      }
+    } else if (solvedCount > 0) {
+      status = 'unlocked';
+    }
+
+    return {
+      node,
+      solvedCount,
+      targetSolves: node.targetSolves,
+      percent,
+      status,
+      recentSolved: raw.solved.slice(0, 5),
+    };
+  });
+
+  const activeRoadmapNode =
+    roadmapProgress.find((n) => n.status === 'active') ||
+    roadmapProgress.find((n) => n.status !== 'completed') ||
+    roadmapProgress[roadmapProgress.length - 1];
+
+  // Calculate daily solve streak
+  let currentStreak = 0;
+  const nowSec = Math.floor(Date.now() / 1000);
+  const startOffset = solvedDays.has(todayKey) ? 0 : 1;
+  for (let i = startOffset; i < 365; i++) {
+    const key = toLocalDayKey(nowSec - i * 86400);
+    if (solvedDays.has(key)) {
+      currentStreak++;
+    } else {
+      break;
+    }
+  }
+
+  return {
+    user,
+    effectiveRating,
+    isUnrated,
+    totalSolved: solvedMap.size,
+    totalSubmissions: submissions.length,
+    solvedKeys: new Set(solvedMap.keys()),
+    ratingDistribution,
+    tagStats: coreTagStats.sort((a, b) => b.solved - a.solved),
+    weakTags,
+    strongTags,
+    upsolveQueue: upsolveQueue.slice(0, 12),
+    roadmapProgress,
+    activeRoadmapNode,
+    totalXp,
+    maxXp,
+    currentStreak,
+    solvedToday: solvedTodayKeys.size,
+    lastSyncedAt: Date.now(),
+  };
+}
+
+export function pickRecommendedProblem(
+  analysis: UserProfileAnalysis,
+  problemset: CFProblem[],
+  filter: RecommendationFilter,
+  skippedKeys: Set<string>
+): RecommendationResult | null {
+  let minR = filter.minRating;
+  let maxR = filter.maxRating;
+  let targetTags: string[] = [];
+
+  const targetNode = filter.roadmapNodeId
+    ? analysis.roadmapProgress.find((r) => r.node.id === filter.roadmapNodeId)
+    : analysis.activeRoadmapNode;
+
+  if (filter.mode === 'sweet_spot') {
+    const base = Math.floor(analysis.effectiveRating / 100) * 100;
+    minR = Math.max(800, base);
+    maxR = Math.min(2400, base + 200);
+    targetTags = analysis.weakTags.slice(0, 4).map((t) => t.tag);
+  } else if (filter.mode === 'roadmap' && targetNode) {
+    minR = targetNode.node.ratingMin;
+    maxR = targetNode.node.ratingMax;
+    targetTags = targetNode.node.tags;
+  } else if (filter.mode === 'custom' && filter.selectedTag) {
+    targetTags = [filter.selectedTag];
+  }
+
+  const weakTagMap = new Map(analysis.weakTags.map((t) => [t.tag, t]));
+
+  const candidates: Array<{ problem: CFProblem; score: number; key: string }> = [];
+
+  for (const p of problemset) {
+    if (!p.rating || !p.contestId) continue;
+    if (p.rating < minR || p.rating > maxR) continue;
+    const key = getProblemKey(p);
+    if (analysis.solvedKeys.has(key) || skippedKeys.has(key)) continue;
+
+    // Prefer modern contests (contestId >= 1000) & popular well-tested problems
+    let score = 0;
+    const solvedCount = p.solvedCount ?? 0;
+    score += Math.min(35, Math.log10(Math.max(10, solvedCount)) * 9);
+    if (p.contestId >= 1400) score += 14;
+    else if (p.contestId >= 1000) score += 7;
+
+    if (filter.mode === 'custom' && filter.selectedTag) {
+      if (!p.tags.includes(filter.selectedTag)) continue;
+      score += 30;
+    } else if (targetTags.length > 0) {
+      const matchingTags = p.tags.filter((t) => targetTags.includes(t));
+      if (filter.mode === 'roadmap' && matchingTags.length === 0) continue;
+      score += matchingTags.length * 22;
+    }
+
+    // Slight bonus for rating near center of sweet spot
+    const mid = (minR + maxR) / 2;
+    score -= Math.abs(p.rating - mid) * 0.05;
+
+    // Add controlled randomness so rerolling feels fresh while staying high quality
+    score += Math.random() * 24;
+
+    candidates.push({ problem: p, score, key });
+  }
+
+  if (candidates.length === 0) return null;
+
+  candidates.sort((a, b) => b.score - a.score);
+  const topPool = candidates.slice(0, Math.min(8, candidates.length));
+  const chosen = topPool[Math.floor(Math.random() * topPool.length)];
+
+  const reasons: string[] = [];
+  if (filter.mode === 'sweet_spot') {
+    reasons.push(`In your ${minR}–${maxR} rating sweet spot`);
+    const hitWeak = chosen.problem.tags.find((t) => weakTagMap.has(t));
+    if (hitWeak) {
+      const stat = weakTagMap.get(hitWeak)!;
+      reasons.push(
+        stat.solved === 0
+          ? `Introduces untouched core tag: ${hitWeak}`
+          : `Strengthens weak tag: ${hitWeak} (${stat.solved} solved, ${stat.acceptanceRate}% AC)`
+      );
+    }
+  } else if (filter.mode === 'roadmap' && targetNode) {
+    reasons.push(`Advances "${targetNode.node.title}" (${targetNode.solvedCount}/${targetNode.targetSolves})`);
+    const hitTag = chosen.problem.tags.find((t) => targetNode.node.tags.includes(t));
+    if (hitTag) reasons.push(`Practices stage skill: ${hitTag}`);
+  } else {
+    reasons.push(`Matches custom range ${minR}–${maxR}`);
+    if (filter.selectedTag) reasons.push(`Locked to tag: ${filter.selectedTag}`);
+  }
+
+  if ((chosen.problem.solvedCount ?? 0) >= 5000) {
+    reasons.push(`Classic beginner-verified problem (${(chosen.problem.solvedCount ?? 0).toLocaleString()} solves)`);
+  }
+
+  return {
+    problem: chosen.problem,
+    key: chosen.key,
+    url: getProblemUrl(chosen.problem),
+    reasons,
+    matchScore: Math.min(99, Math.max(72, Math.round(chosen.score))),
+  };
+}
