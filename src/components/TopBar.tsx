@@ -68,13 +68,13 @@ export const TopBar: React.FC<TopBarProps> = ({
   return (
     <header className="sticky top-0 z-30 border-b border-[#222d42] bg-[#0e131e]/95 backdrop-blur-md">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
-        {/* Iconic Codeforces-style 3-bar Brand */}
+        {/* Brand with tourist.png logo */}
         <div className="flex items-center gap-2.5">
-          <div className="flex items-end gap-[3px] pb-0.5" aria-hidden="true">
-            <span className="h-4 w-1.5 rounded-[1px] bg-amber-400" />
-            <span className="h-5 w-1.5 rounded-[1px] bg-blue-500" />
-            <span className="h-3.5 w-1.5 rounded-[1px] bg-rose-500" />
-          </div>
+          <img
+            src="/tourist.png"
+            alt="CF Navigator logo"
+            className="h-8 w-8 rounded-md border border-[#2a3752] object-cover"
+          />
           <div className="leading-none">
             <span className="text-sm font-bold tracking-tight text-slate-100">
               CODE<span className="text-blue-400">NAVIGATOR</span>

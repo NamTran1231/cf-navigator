@@ -203,11 +203,11 @@ export function App() {
 
         {!isLoading && !analysis && (
           <div className="cf-panel mx-auto max-w-xl p-8 text-center sm:p-10">
-            <div className="mx-auto flex items-end justify-center gap-1">
-              <span className="h-6 w-2 rounded-[2px] bg-amber-400" />
-              <span className="h-8 w-2 rounded-[2px] bg-blue-500" />
-              <span className="h-5 w-2 rounded-[2px] bg-rose-500" />
-            </div>
+            <img
+              src="/tourist.png"
+              alt="CF Navigator logo"
+              className="mx-auto h-14 w-14 rounded-xl border border-[#2a3752] object-cover"
+            />
             <h1 className="mt-5 text-2xl font-bold tracking-tight text-slate-50">
               Codeforces Adaptive Trainer
             </h1>
