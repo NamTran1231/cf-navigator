@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowUpRight, Loader2 } from 'lucide-react';
+import { AlertTriangle, BarChart3, ExternalLink, GitBranch, Loader2, Target } from 'lucide-react';
 import { TopBar } from './components/TopBar';
 import { OverviewStats } from './components/OverviewStats';
 import { ProblemRecommender } from './components/ProblemRecommender';
@@ -9,6 +9,7 @@ import {
   fetchProblemset,
   fetchUserInfo,
   fetchUserSubmissions,
+  getRankStyle,
   sanitizeHttpsUrl,
 } from './lib/cfApi';
 import { analyzeProfile, pickRecommendedProblem } from './lib/analyzer';
@@ -21,7 +22,11 @@ import {
 
 const SAVED_HANDLE_KEY = 'cf_nav_last_handle';
 
-const SAMPLE_HANDLES = ['tourist', 'jiangly', 'Benq'];
+const SAMPLE_HANDLES = [
+  { handle: 'tourist', tag: 'LGM' },
+  { handle: 'jiangly', tag: 'LGM' },
+  { handle: 'Benq', tag: 'LGM' },
+];
 
 type ActiveTab = 'practice' | 'roadmap' | 'analytics';
 
@@ -58,15 +63,15 @@ export function App() {
       setHandleInput(target);
 
       try {
-        setLoadingStage(`Fetching ${target}...`);
+        setLoadingStage(`Fetching Codeforces profile "${target}"...`);
         const user = await fetchUserInfo(target);
 
-        setLoadingStage('Analyzing submissions...');
+        setLoadingStage('Scanning submissions & verdicts...');
         const submissions = await fetchUserSubmissions(target);
 
         let problems = problemset;
         if (problems.length === 0 || forceProblemsetRefresh) {
-          setLoadingStage('Loading problemset...');
+          setLoadingStage('Loading & caching Codeforces problemset...');
           problems = await fetchProblemset(forceProblemsetRefresh);
           setProblemset(problems);
         }
@@ -158,9 +163,10 @@ export function App() {
   };
 
   const avatarUrl = analysis ? sanitizeHttpsUrl(analysis.user.avatar) : null;
+  const userRank = analysis ? getRankStyle(analysis.user.rating) : null;
 
   return (
-    <div className="min-h-screen bg-[#09090b] text-zinc-100">
+    <div className="min-h-screen bg-[#0b0f17] text-slate-100">
       <TopBar
         handleInput={handleInput}
         onHandleInputChange={setHandleInput}
@@ -171,98 +177,112 @@ export function App() {
         timerSignal={timerSignal}
       />
 
-      <main className="mx-auto max-w-5xl px-5 py-8">
+      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
         {error && (
-          <div className="mb-6 rounded-md border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-300">
-            {error}
+          <div className="mb-5 flex items-center gap-2.5 rounded-lg border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-rose-400" />
+            <span>{error}</span>
           </div>
         )}
 
         {isLoading && !analysis && (
-          <div className="flex flex-col items-center justify-center py-28 text-center">
-            <Loader2 className="h-5 w-5 animate-spin text-zinc-400" />
-            <p className="mt-3 font-mono text-xs text-zinc-400">
-              {loadingStage || 'Syncing...'}
+          <div className="cf-panel flex flex-col items-center justify-center py-24 text-center">
+            <Loader2 className="h-7 w-7 animate-spin text-blue-400" />
+            <p className="mt-3 font-mono text-xs text-slate-300">
+              {loadingStage || 'Syncing with Codeforces API...'}
             </p>
           </div>
         )}
 
         {!isLoading && !analysis && (
-          <div className="mx-auto max-w-lg py-24 text-center">
-            <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">
-              Adaptive Codeforces practice.
+          <div className="cf-panel mx-auto max-w-xl p-8 text-center sm:p-10">
+            <div className="mx-auto flex items-end justify-center gap-1">
+              <span className="h-6 w-2 rounded-[2px] bg-amber-400" />
+              <span className="h-8 w-2 rounded-[2px] bg-blue-500" />
+              <span className="h-5 w-2 rounded-[2px] bg-rose-500" />
+            </div>
+            <h1 className="mt-5 text-2xl font-bold tracking-tight text-slate-50">
+              Codeforces Adaptive Trainer
             </h1>
-            <p className="mt-2.5 text-sm leading-relaxed text-zinc-500">
-              Enter your handle above to analyze weak tags, track your roadmap, and pick your
-              optimal next problem.
+            <p className="mx-auto mt-2 max-w-md text-sm text-slate-400">
+              Enter your Codeforces handle above to analyze solved ratings, target weak tags,
+              and follow a 6-stage roadmap from 800 to Candidate Master.
             </p>
 
-            <div className="mt-8 flex items-center justify-center gap-2">
-              <span className="text-xs text-zinc-600">Try:</span>
-              {SAMPLE_HANDLES.map((h) => (
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
+              <span className="font-mono text-xs text-slate-500">Quick test:</span>
+              {SAMPLE_HANDLES.map((s) => (
                 <button
-                  key={h}
+                  key={s.handle}
                   type="button"
-                  onClick={() => syncHandle(h)}
-                  className="rounded-md border border-white/[0.08] px-2.5 py-1 font-mono text-xs text-zinc-400 transition hover:border-zinc-600 hover:text-zinc-100"
+                  onClick={() => syncHandle(s.handle)}
+                  className="rounded-md border border-[#2a3752] bg-[#161d2d] px-3 py-1.5 font-mono text-xs text-rose-400 transition hover:border-blue-500 hover:text-white"
                 >
-                  {h}
+                  {s.handle}
                 </button>
               ))}
             </div>
           </div>
         )}
 
-        {analysis && (
-          <div className="space-y-6">
-            {/* Clean Profile Header */}
-            <div className="flex flex-wrap items-center justify-between gap-3">
+        {analysis && userRank && (
+          <div className="space-y-5">
+            {/* Codeforces Profile Bar + Section Tabs */}
+            <div className="cf-panel flex flex-wrap items-center justify-between gap-3 px-4 py-3">
               <div className="flex items-center gap-3">
                 {avatarUrl && (
                   <img
                     src={avatarUrl}
                     alt={analysis.user.handle}
                     referrerPolicy="no-referrer"
-                    className="h-8 w-8 rounded-full border border-white/[0.08] object-cover"
+                    className="h-9 w-9 rounded-md border border-[#2a3752] object-cover"
                   />
                 )}
-                <div className="flex items-baseline gap-2.5">
-                  <h1 className="font-mono text-base font-semibold text-zinc-100">
-                    {analysis.user.handle}
-                  </h1>
-                  <a
-                    href={`https://codeforces.com/profile/${encodeURIComponent(analysis.user.handle)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-0.5 text-[11px] text-zinc-500 transition hover:text-zinc-300"
-                  >
-                    profile
-                    <ArrowUpRight className="h-3 w-3" />
-                  </a>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h1 className={`font-mono text-base font-bold ${userRank.textClass}`}>
+                      {analysis.user.handle}
+                    </h1>
+                    <a
+                      href={`https://codeforces.com/profile/${encodeURIComponent(analysis.user.handle)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-mono text-[11px] text-slate-400 transition hover:text-blue-400"
+                    >
+                      CF Profile
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                  </div>
+                  <p className="font-mono text-[11px] text-slate-500">
+                    {problemset.length.toLocaleString()} problems cached · synced{' '}
+                    {new Date(analysis.lastSyncedAt).toLocaleTimeString()}
+                  </p>
                 </div>
               </div>
 
-              {/* Minimal Tab Navigation */}
-              <nav className="flex items-center gap-1 border-b border-white/[0.06] sm:border-b-0">
+              {/* CF Navigation Tabs */}
+              <nav className="inline-flex rounded-md border border-[#2a3752] bg-[#0b0f17] p-0.5 text-xs">
                 {(
                   [
-                    { id: 'practice', label: 'Next Problem' },
-                    { id: 'roadmap', label: 'Roadmap' },
-                    { id: 'analytics', label: 'Analytics' },
+                    { id: 'practice', label: 'Problem Picker', icon: Target },
+                    { id: 'roadmap', label: 'Roadmap', icon: GitBranch },
+                    { id: 'analytics', label: 'Analytics', icon: BarChart3 },
                   ] as const
                 ).map((tab) => {
+                  const Icon = tab.icon;
                   const active = activeTab === tab.id;
                   return (
                     <button
                       key={tab.id}
                       type="button"
                       onClick={() => setActiveTab(tab.id)}
-                      className={`rounded-md px-3 py-1.5 text-xs transition ${
+                      className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 font-medium transition ${
                         active
-                          ? 'bg-white/[0.08] font-medium text-zinc-100'
-                          : 'text-zinc-500 hover:text-zinc-300'
+                          ? 'bg-blue-600 text-white'
+                          : 'text-slate-400 hover:text-slate-200'
                       }`}
                     >
+                      <Icon className="h-3.5 w-3.5" />
                       {tab.label}
                     </button>
                   );
@@ -270,10 +290,10 @@ export function App() {
               </nav>
             </div>
 
-            {/* Compact Single-Row Stats Strip */}
+            {/* KPI Summary Row */}
             <OverviewStats analysis={analysis} />
 
-            {/* Active View */}
+            {/* Active Tab View */}
             {activeTab === 'practice' && (
               <ProblemRecommender
                 analysis={analysis}
