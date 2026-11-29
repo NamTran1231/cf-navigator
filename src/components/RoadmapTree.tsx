@@ -1,20 +1,26 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
+  ArrowDown,
   ArrowRight,
   BookOpen,
   CheckCircle2,
+  Circle,
   Crosshair,
   ExternalLink,
   GitBranch,
+  ListChecks,
   Lock,
   Sparkles,
   Unlock,
 } from 'lucide-react';
-import { RoadmapNodeProgress } from '../types';
+import { CFProblem, RoadmapNodeProgress } from '../types';
+import { getProblemKey, getProblemUrl } from '../lib/cfApi';
 
 interface RoadmapTreeProps {
   roadmap: RoadmapNodeProgress[];
   activeNodeId: string;
+  problemset: CFProblem[];
+  solvedKeys: Set<string>;
   onPracticeNode: (nodeId: string) => void;
 }
 
@@ -30,9 +36,12 @@ function stageAccent(stageNum: number): string {
 export const RoadmapTree: React.FC<RoadmapTreeProps> = ({
   roadmap,
   activeNodeId,
+  problemset,
+  solvedKeys,
   onPracticeNode,
 }) => {
   const [selectedId, setSelectedId] = useState<string>(activeNodeId);
+  const [showOnlyUnsolved, setShowOnlyUnsolved] = useState(true);
 
   const selected =
     roadmap.find((item) => item.node.id === selectedId) ||
@@ -48,6 +57,37 @@ export const RoadmapTree: React.FC<RoadmapTreeProps> = ({
       items,
     };
   });
+
+  // Build a live curated practice ladder for the selected roadmap node
+  const nodeLadder = useMemo(() => {
+    if (!selected || problemset.length === 0) return [];
+    const { ratingMin, ratingMax, tags } = selected.node;
+
+    const matched = problemset.filter((p) => {
+      if (!p.rating || !p.contestId) return false;
+      if (p.rating < ratingMin || p.rating > ratingMax) return false;
+      return tags.length === 0 || p.tags.some((t) => tags.includes(t));
+    });
+
+    // Prefer modern, popular, well-tested problems, ordered easiest -> hardest
+    matched.sort((a, b) => {
+      const rDiff = (a.rating ?? 0) - (b.rating ?? 0);
+      if (rDiff !== 0) return rDiff;
+      return (b.solvedCount ?? 0) - (a.solvedCount ?? 0);
+    });
+
+    // Pick top popular problems across the rating span of this node
+    const topByQuality = [...matched]
+      .sort((a, b) => (b.solvedCount ?? 0) - (a.solvedCount ?? 0))
+      .slice(0, 80)
+      .sort((a, b) => (a.rating ?? 0) - (b.rating ?? 0) || (b.solvedCount ?? 0) - (a.solvedCount ?? 0));
+
+    const filtered = showOnlyUnsolved
+      ? topByQuality.filter((p) => !solvedKeys.has(getProblemKey(p)))
+      : topByQuality;
+
+    return filtered.slice(0, 12);
+  }, [selected, problemset, solvedKeys, showOnlyUnsolved]);
 
   return (
     <section className="cf-panel">
@@ -73,9 +113,9 @@ export const RoadmapTree: React.FC<RoadmapTreeProps> = ({
       </div>
 
       <div className="grid grid-cols-1 gap-5 p-5 lg:grid-cols-12">
-        {/* Stages Grid */}
-        <div className="space-y-5 lg:col-span-7">
-          {stages.map((stage) => (
+        {/* Visual Stages Progression */}
+        <div className="space-y-3 lg:col-span-7">
+          {stages.map((stage, sIdx) => (
             <div key={stage.stageNum}>
               <div className="mb-2.5 flex items-center gap-2">
                 <span
@@ -163,11 +203,17 @@ export const RoadmapTree: React.FC<RoadmapTreeProps> = ({
                   );
                 })}
               </div>
+
+              {sIdx < stages.length - 1 && (
+                <div className="my-2 flex justify-center">
+                  <ArrowDown className="h-3.5 w-3.5 text-slate-600" />
+                </div>
+              )}
             </div>
           ))}
         </div>
 
-        {/* Study & Practice Sidebar */}
+        {/* Study & Live Practice Ladder Sidebar */}
         {selected && (
           <div className="lg:col-span-5">
             <div className="sticky top-20 rounded-lg border border-[#222d42] bg-[#0b0f17] p-5">
@@ -212,6 +258,66 @@ export const RoadmapTree: React.FC<RoadmapTreeProps> = ({
                 </div>
               </div>
 
+              {/* Live Practice Ladder for This Node */}
+              <div className="mt-5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-200">
+                    <ListChecks className="h-3.5 w-3.5 text-emerald-400" />
+                    Practice Ladder
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowOnlyUnsolved((v) => !v)}
+                    className="font-mono text-[10px] text-blue-400 hover:underline"
+                  >
+                    {showOnlyUnsolved ? 'Showing unsolved · Show all' : 'Showing all · Hide solved'}
+                  </button>
+                </div>
+
+                <div
+                  className="mt-2 divide-y divide-[#1d2638] overflow-y-auto rounded-md border border-[#222d42] bg-[#111622]"
+                  style={{ maxHeight: 220 }}
+                >
+                  {nodeLadder.length === 0 ? (
+                    <p className="p-4 text-center text-xs text-slate-500">
+                      All top ladder problems solved! Use the random picker below for more.
+                    </p>
+                  ) : (
+                    nodeLadder.map((prob) => {
+                      const key = getProblemKey(prob);
+                      const isSolved = solvedKeys.has(key);
+                      return (
+                        <a
+                          key={key}
+                          href={getProblemUrl(prob)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="group flex items-center justify-between gap-2 px-3 py-2 transition hover:bg-[#161d2d]"
+                        >
+                          <div className="flex min-w-0 items-center gap-2">
+                            {isSolved ? (
+                              <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                            ) : (
+                              <Circle className="h-3.5 w-3.5 shrink-0 text-slate-600 group-hover:text-blue-400" />
+                            )}
+                            <span className="font-mono text-[11px] font-semibold text-blue-400">
+                              {prob.contestId}
+                              {prob.index}
+                            </span>
+                            <span className="truncate text-xs text-slate-200 group-hover:text-white">
+                              {prob.name}
+                            </span>
+                          </div>
+                          <span className="shrink-0 font-mono text-[10px] text-slate-400">
+                            *{prob.rating}
+                          </span>
+                        </a>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+
               <div className="mt-5">
                 <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-200">
                   <BookOpen className="h-3.5 w-3.5 text-blue-400" />
@@ -230,11 +336,11 @@ export const RoadmapTree: React.FC<RoadmapTreeProps> = ({
                 </ul>
               </div>
 
-              <div className="mt-5">
+              <div className="mt-4">
                 <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                   Curated Guides
                 </p>
-                <div className="mt-2 space-y-2">
+                <div className="mt-1.5 space-y-1.5">
                   {selected.node.resources.map((res, idx) => (
                     <a
                       key={idx}
@@ -243,10 +349,7 @@ export const RoadmapTree: React.FC<RoadmapTreeProps> = ({
                       rel="noopener noreferrer"
                       className="flex items-center justify-between rounded-md border border-[#222d42] bg-[#111622] px-3 py-2 text-xs text-slate-200 transition hover:border-blue-500/60 hover:text-blue-300"
                     >
-                      <div>
-                        <p className="font-medium">{res.title}</p>
-                        <p className="font-mono text-[10px] text-slate-500">{res.source}</p>
-                      </div>
+                      <span className="truncate pr-2 font-medium">{res.title}</span>
                       <ExternalLink className="h-3.5 w-3.5 shrink-0 text-slate-500" />
                     </a>
                   ))}
@@ -256,10 +359,10 @@ export const RoadmapTree: React.FC<RoadmapTreeProps> = ({
               <button
                 type="button"
                 onClick={() => onPracticeNode(selected.node.id)}
-                className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-md bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-blue-500"
+                className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-blue-500"
               >
                 <Crosshair className="h-4 w-4" />
-                Pick Next Problem for "{selected.node.title}"
+                Roll Random Problem for "{selected.node.title}"
               </button>
             </div>
           </div>

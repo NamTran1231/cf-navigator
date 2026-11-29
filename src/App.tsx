@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, BarChart3, ExternalLink, GitBranch, Loader2, Target } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { AlertTriangle, BarChart3, ExternalLink, GitBranch, LayoutGrid, Loader2, Target } from 'lucide-react';
 import { TopBar } from './components/TopBar';
 import { OverviewStats } from './components/OverviewStats';
 import { ProblemRecommender } from './components/ProblemRecommender';
@@ -28,14 +28,15 @@ const SAMPLE_HANDLES = [
   { handle: 'Benq', tag: 'LGM' },
 ];
 
-type ActiveTab = 'practice' | 'roadmap' | 'analytics';
+type ActiveTab = 'all' | 'practice' | 'roadmap' | 'analytics';
 
 export function App() {
   const [handleInput, setHandleInput] = useState<string>(() => {
     return localStorage.getItem(SAVED_HANDLE_KEY) || '';
   });
   const [activeHandle, setActiveHandle] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<ActiveTab>('practice');
+  const [activeTab, setActiveTab] = useState<ActiveTab>('all');
+  const recommenderRef = useRef<HTMLDivElement>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [loadingStage, setLoadingStage] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -146,7 +147,10 @@ export function App() {
       roadmapNodeId: nodeId,
     };
     handleFilterChange(nextFilter);
-    setActiveTab('practice');
+    if (activeTab !== 'all') setActiveTab('practice');
+    setTimeout(() => {
+      recommenderRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 50);
   };
 
   const handlePracticeTag = (tag: string) => {
@@ -159,7 +163,10 @@ export function App() {
       roadmapNodeId: filter.roadmapNodeId,
     };
     handleFilterChange(nextFilter);
-    setActiveTab('practice');
+    if (activeTab !== 'all') setActiveTab('practice');
+    setTimeout(() => {
+      recommenderRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 50);
   };
 
   const avatarUrl = analysis ? sanitizeHttpsUrl(analysis.user.avatar) : null;
@@ -261,10 +268,11 @@ export function App() {
               </div>
 
               {/* CF Navigation Tabs */}
-              <nav className="inline-flex rounded-md border border-[#2a3752] bg-[#0b0f17] p-0.5 text-xs">
+              <nav className="inline-flex flex-wrap rounded-md border border-[#2a3752] bg-[#0b0f17] p-0.5 text-xs">
                 {(
                   [
-                    { id: 'practice', label: 'Problem Picker', icon: Target },
+                    { id: 'all', label: 'All', icon: LayoutGrid },
+                    { id: 'practice', label: 'Picker', icon: Target },
                     { id: 'roadmap', label: 'Roadmap', icon: GitBranch },
                     { id: 'analytics', label: 'Analytics', icon: BarChart3 },
                   ] as const
@@ -294,26 +302,30 @@ export function App() {
             <OverviewStats analysis={analysis} />
 
             {/* Active Tab View */}
-            {activeTab === 'practice' && (
-              <ProblemRecommender
-                analysis={analysis}
-                filter={filter}
-                onFilterChange={handleFilterChange}
-                recommendation={recommendation}
-                onReroll={handleReroll}
-                onStartTimer={() => setTimerSignal((n) => n + 1)}
-              />
+            {(activeTab === 'all' || activeTab === 'practice') && (
+              <div ref={recommenderRef} className="scroll-mt-20">
+                <ProblemRecommender
+                  analysis={analysis}
+                  filter={filter}
+                  onFilterChange={handleFilterChange}
+                  recommendation={recommendation}
+                  onReroll={handleReroll}
+                  onStartTimer={() => setTimerSignal((n) => n + 1)}
+                />
+              </div>
             )}
 
-            {activeTab === 'roadmap' && (
+            {(activeTab === 'all' || activeTab === 'roadmap') && (
               <RoadmapTree
                 roadmap={analysis.roadmapProgress}
                 activeNodeId={analysis.activeRoadmapNode.node.id}
+                problemset={problemset}
+                solvedKeys={analysis.solvedKeys}
                 onPracticeNode={handlePracticeNode}
               />
             )}
 
-            {activeTab === 'analytics' && (
+            {(activeTab === 'all' || activeTab === 'analytics') && (
               <AnalyticsPanel
                 analysis={analysis}
                 onPracticeTag={handlePracticeTag}
