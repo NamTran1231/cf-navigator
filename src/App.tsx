@@ -83,7 +83,7 @@ export function App() {
         const initialFilter: RecommendationFilter = {
           mode: 'sweet_spot',
           minRating: Math.max(800, base),
-          maxRating: Math.min(2200, base + 200),
+          maxRating: Math.min(3500, base + 200),
           selectedTag: '',
           roadmapNodeId: result.activeRoadmapNode.node.id,
         };
@@ -154,7 +154,7 @@ export function App() {
     const nextFilter: RecommendationFilter = {
       mode: 'custom',
       minRating: Math.max(800, base),
-      maxRating: Math.min(2200, base + 200),
+      maxRating: Math.min(3500, base + 200),
       selectedTag: tag,
       roadmapNodeId: filter.roadmapNodeId,
     };

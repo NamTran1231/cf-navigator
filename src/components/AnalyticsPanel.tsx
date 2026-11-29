@@ -7,21 +7,29 @@ interface AnalyticsPanelProps {
   onPracticeTag: (tag: string) => void;
 }
 
-const CHART_BUCKETS = [800, 900, 1000, 1100, 1200, 1300, 1400, 1500, 1600, 1700, 1800, 1900, 2000];
-
 function barColor(rating: number): string {
   if (rating < 1200) return 'bg-zinc-400';
   if (rating < 1400) return 'bg-emerald-400';
   if (rating < 1600) return 'bg-cyan-400';
   if (rating < 1900) return 'bg-blue-400';
-  return 'bg-violet-400';
+  if (rating < 2100) return 'bg-violet-400';
+  if (rating < 2400) return 'bg-amber-400';
+  return 'bg-rose-400';
 }
 
 export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
   analysis,
   onPracticeTag,
 }) => {
-  const counts = CHART_BUCKETS.map((r) => analysis.ratingDistribution[r] || 0);
+  const solvedRatings = Object.keys(analysis.ratingDistribution).map(Number);
+  const highestRating = solvedRatings.length > 0 ? Math.max(...solvedRatings) : 2000;
+  const chartMax = Math.min(3500, Math.max(2000, Math.ceil(highestRating / 100) * 100));
+  const chartBuckets = Array.from(
+    { length: Math.floor((chartMax - 800) / 100) + 1 },
+    (_, i) => 800 + i * 100
+  );
+
+  const counts = chartBuckets.map((r) => analysis.ratingDistribution[r] || 0);
   const maxCount = Math.max(1, ...counts);
 
   return (
@@ -40,8 +48,8 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
           </span>
         </div>
 
-        <div className="mt-5 flex h-44 items-end gap-1.5 sm:gap-2">
-          {CHART_BUCKETS.map((rating, idx) => {
+        <div className="mt-5 flex h-44 items-end gap-1 overflow-x-auto pb-1 sm:gap-1.5">
+          {chartBuckets.map((rating, idx) => {
             const count = counts[idx];
             const heightPct = count > 0 ? Math.max(8, Math.round((count / maxCount) * 100)) : 2;
             const inSweetSpot =
@@ -50,9 +58,9 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
             return (
               <div
                 key={rating}
-                className="group flex h-full flex-1 flex-col items-center justify-end gap-1.5"
+                className="group flex h-full min-w-[20px] flex-1 flex-col items-center justify-end gap-1.5"
               >
-                <span className="font-mono text-[10px] text-zinc-400 opacity-80 group-hover:text-zinc-100">
+                <span className="font-mono text-[9px] text-zinc-400 opacity-80 group-hover:text-zinc-100">
                   {count > 0 ? count : ''}
                 </span>
                 <div className="relative flex w-full flex-1 items-end">
@@ -65,11 +73,11 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
                   />
                 </div>
                 <span
-                  className={`font-mono text-[9px] ${
+                  className={`font-mono text-[8px] ${
                     inSweetSpot ? 'font-semibold text-amber-300' : 'text-zinc-500'
                   }`}
                 >
-                  {rating === 2000 ? '2k+' : rating}
+                  {rating % 200 === 0 || chartBuckets.length <= 14 ? rating : ''}
                 </span>
               </div>
             );

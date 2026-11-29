@@ -92,11 +92,11 @@ export function analyzeProfile(
     }
   }
 
-  // Rating distribution
+  // Rating distribution (800 to 3500)
   const ratingDistribution: Record<number, number> = {};
   for (const prob of solvedMap.values()) {
     if (!prob.rating) continue;
-    const bucket = Math.min(2400, prob.rating);
+    const bucket = Math.min(3500, Math.max(800, prob.rating));
     ratingDistribution[bucket] = (ratingDistribution[bucket] || 0) + 1;
   }
 
@@ -205,7 +205,9 @@ export function analyzeProfile(
 
     const prereqsDone = node.prerequisites.every((pid) => {
       const pre = rawProgressMap.get(pid);
-      return pre && (pre.completed || pre.solved.length >= 4);
+      const preNode = ROADMAP_NODES.find((n) => n.id === pid);
+      const unlockThreshold = preNode ? Math.max(5, Math.ceil(preNode.targetSolves * 0.25)) : 10;
+      return pre && (pre.completed || pre.solved.length >= unlockThreshold);
     });
 
     let status: RoadmapNodeProgress['status'] = 'locked';
@@ -289,7 +291,7 @@ export function pickRecommendedProblem(
   if (filter.mode === 'sweet_spot') {
     const base = Math.floor(analysis.effectiveRating / 100) * 100;
     minR = Math.max(800, base);
-    maxR = Math.min(2400, base + 200);
+    maxR = Math.min(3500, base + 200);
     targetTags = analysis.weakTags.slice(0, 4).map((t) => t.tag);
   } else if (filter.mode === 'roadmap' && targetNode) {
     minR = targetNode.node.ratingMin;

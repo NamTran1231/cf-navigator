@@ -31,8 +31,9 @@ export const RoadmapTree: React.FC<RoadmapTreeProps> = ({
     roadmap.find((item) => item.node.id === activeNodeId) ||
     roadmap[0];
 
-  // Group nodes by stage (1..4)
-  const stages = [1, 2, 3, 4].map((stageNum) => {
+  // Group nodes dynamically by stage
+  const stageNums = Array.from(new Set(roadmap.map((r) => r.node.stage))).sort((a, b) => a - b);
+  const stages = stageNums.map((stageNum) => {
     const items = roadmap.filter((r) => r.node.stage === stageNum);
     return {
       stageNum,

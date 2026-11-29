@@ -9,7 +9,7 @@ export const ROADMAP_NODES: RoadmapNode[] = [
     subtitle: 'Build speed and bug-free implementation on 800-rated problems',
     ratingMin: 800,
     ratingMax: 800,
-    targetSolves: 12,
+    targetSolves: 50,
     tags: ['implementation', 'brute force', 'strings'],
     prerequisites: [],
     concepts: [
@@ -29,7 +29,7 @@ export const ROADMAP_NODES: RoadmapNode[] = [
         source: 'YouKn0wWho',
       },
     ],
-    xpReward: 150,
+    xpReward: 200,
   },
   {
     id: 'basic-math',
@@ -39,7 +39,7 @@ export const ROADMAP_NODES: RoadmapNode[] = [
     subtitle: 'Divisibility, parity tricks, arithmetic formulas & edge cases',
     ratingMin: 800,
     ratingMax: 900,
-    targetSolves: 10,
+    targetSolves: 50,
     tags: ['math', 'constructive algorithms'],
     prerequisites: ['foundations'],
     concepts: [
@@ -59,7 +59,7 @@ export const ROADMAP_NODES: RoadmapNode[] = [
         source: 'USACO Guide',
       },
     ],
-    xpReward: 180,
+    xpReward: 220,
   },
   {
     id: 'greedy-sorting',
@@ -69,7 +69,7 @@ export const ROADMAP_NODES: RoadmapNode[] = [
     subtitle: 'Optimal local choices, custom comparators & STL containers',
     ratingMin: 900,
     ratingMax: 1100,
-    targetSolves: 12,
+    targetSolves: 50,
     tags: ['greedy', 'sortings'],
     prerequisites: ['basic-math'],
     concepts: [
@@ -89,7 +89,7 @@ export const ROADMAP_NODES: RoadmapNode[] = [
         source: 'USACO Guide',
       },
     ],
-    xpReward: 220,
+    xpReward: 260,
   },
   {
     id: 'prefix-two-pointers',
@@ -99,7 +99,7 @@ export const ROADMAP_NODES: RoadmapNode[] = [
     subtitle: 'Subarray queries, sliding windows & O(N) linear scans',
     ratingMin: 1000,
     ratingMax: 1200,
-    targetSolves: 10,
+    targetSolves: 50,
     tags: ['two pointers', 'data structures', 'implementation'],
     prerequisites: ['greedy-sorting'],
     concepts: [
@@ -119,7 +119,7 @@ export const ROADMAP_NODES: RoadmapNode[] = [
         source: 'USACO Guide',
       },
     ],
-    xpReward: 250,
+    xpReward: 280,
   },
   {
     id: 'binary-search',
@@ -129,7 +129,7 @@ export const ROADMAP_NODES: RoadmapNode[] = [
     subtitle: 'Monotonic predicates, lower_bound & log-time optimization',
     ratingMin: 1100,
     ratingMax: 1300,
-    targetSolves: 10,
+    targetSolves: 50,
     tags: ['binary search'],
     prerequisites: ['prefix-two-pointers'],
     concepts: [
@@ -149,7 +149,7 @@ export const ROADMAP_NODES: RoadmapNode[] = [
         source: 'Codeforces EDU',
       },
     ],
-    xpReward: 280,
+    xpReward: 320,
   },
   {
     id: 'number-theory-bits',
@@ -159,7 +159,7 @@ export const ROADMAP_NODES: RoadmapNode[] = [
     subtitle: 'GCD, primes, Sieve of Eratosthenes & bitwise operations',
     ratingMin: 1100,
     ratingMax: 1400,
-    targetSolves: 10,
+    targetSolves: 50,
     tags: ['number theory', 'bitmasks'],
     prerequisites: ['greedy-sorting'],
     concepts: [
@@ -179,7 +179,7 @@ export const ROADMAP_NODES: RoadmapNode[] = [
         source: 'USACO Guide',
       },
     ],
-    xpReward: 300,
+    xpReward: 340,
   },
   {
     id: 'graphs-trees',
@@ -189,7 +189,7 @@ export const ROADMAP_NODES: RoadmapNode[] = [
     subtitle: 'Connected components, shortest paths & tree traversals',
     ratingMin: 1200,
     ratingMax: 1500,
-    targetSolves: 10,
+    targetSolves: 50,
     tags: ['graphs', 'dfs and similar', 'trees', 'shortest paths'],
     prerequisites: ['binary-search'],
     concepts: [
@@ -209,7 +209,7 @@ export const ROADMAP_NODES: RoadmapNode[] = [
         source: 'CP-Algorithms',
       },
     ],
-    xpReward: 350,
+    xpReward: 380,
   },
   {
     id: 'intro-dp',
@@ -219,7 +219,7 @@ export const ROADMAP_NODES: RoadmapNode[] = [
     subtitle: 'State definitions, transitions, knapsack & memoization',
     ratingMin: 1300,
     ratingMax: 1600,
-    targetSolves: 10,
+    targetSolves: 50,
     tags: ['dp'],
     prerequisites: ['binary-search', 'number-theory-bits'],
     concepts: [
@@ -239,7 +239,127 @@ export const ROADMAP_NODES: RoadmapNode[] = [
         source: 'AtCoder',
       },
     ],
-    xpReward: 400,
+    xpReward: 420,
+  },
+  {
+    id: 'dsu-shortest-paths',
+    stage: 5,
+    stageName: 'Stage 5 · Expert',
+    title: 'DSU, Dijkstra & MST',
+    subtitle: 'Disjoint Set Union, weighted shortest paths & topological sort',
+    ratingMin: 1500,
+    ratingMax: 1800,
+    targetSolves: 50,
+    tags: ['dsu', 'shortest paths', 'graphs'],
+    prerequisites: ['graphs-trees'],
+    concepts: [
+      'Disjoint Set Union (path compression + union by rank/size) in O(α(N))',
+      'Dijkstra with priority_queue, 0-1 BFS, Bellman-Ford & Floyd-Warshall',
+      'Kruskal/Prim Minimum Spanning Tree and Kahn’s Topological Sort on DAGs',
+    ],
+    resources: [
+      {
+        title: 'USACO Guide — Disjoint Set Union (DSU)',
+        url: 'https://usaco.guide/gold/dsu',
+        source: 'USACO Guide',
+      },
+      {
+        title: 'USACO Guide — Shortest Paths with Non-Negative Weights',
+        url: 'https://usaco.guide/gold/shortest-paths',
+        source: 'USACO Guide',
+      },
+    ],
+    xpReward: 480,
+  },
+  {
+    id: 'range-queries',
+    stage: 5,
+    stageName: 'Stage 5 · Expert',
+    title: 'Segment Trees & Fenwick (BIT)',
+    subtitle: 'Point updates, range queries, lazy propagation & offline queries',
+    ratingMin: 1600,
+    ratingMax: 1900,
+    targetSolves: 50,
+    tags: ['data structures', 'divide and conquer'],
+    prerequisites: ['prefix-two-pointers', 'intro-dp'],
+    concepts: [
+      'Fenwick Tree (Binary Indexed Tree) for fast prefix sums & inversion count',
+      'Recursive & iterative Segment Trees for range min/max/sum/GCD',
+      'Lazy propagation for range updates and coordinate compression',
+    ],
+    resources: [
+      {
+        title: 'Codeforces EDU — Segment Tree Part 1 & 2',
+        url: 'https://codeforces.com/edu/course/2/lesson/4',
+        source: 'Codeforces EDU',
+      },
+      {
+        title: 'USACO Guide — Point Update Range Sum',
+        url: 'https://usaco.guide/gold/PURS',
+        source: 'USACO Guide',
+      },
+    ],
+    xpReward: 520,
+  },
+  {
+    id: 'advanced-dp-combinatorics',
+    stage: 6,
+    stageName: 'Stage 6 · Candidate Master',
+    title: 'Advanced DP & Combinatorics',
+    subtitle: 'Tree DP, Bitmask DP, Digit DP, nCr & Inclusion-Exclusion',
+    ratingMin: 1800,
+    ratingMax: 2100,
+    targetSolves: 50,
+    tags: ['dp', 'combinatorics', 'probabilities'],
+    prerequisites: ['intro-dp', 'number-theory-bits'],
+    concepts: [
+      'DP on Trees (rerooting technique), Bitmask DP, and Digit DP',
+      'Precomputing factorials & modular inverses for O(1) nCr queries',
+      'Inclusion-Exclusion Principle and linearity of expectation',
+    ],
+    resources: [
+      {
+        title: 'USACO Guide — Bitmask & Tree DP',
+        url: 'https://usaco.guide/gold/dp-bitmasks',
+        source: 'USACO Guide',
+      },
+      {
+        title: 'CP-Algorithms — Combinatorics & Inclusion-Exclusion',
+        url: 'https://cp-algorithms.com/combinatorics/inclusion-exclusion.html',
+        source: 'CP-Algorithms',
+      },
+    ],
+    xpReward: 600,
+  },
+  {
+    id: 'strings-lca-games',
+    stage: 6,
+    stageName: 'Stage 6 · Candidate Master',
+    title: 'Strings, LCA & Game Theory',
+    subtitle: 'KMP/Z-function, Hashing, Binary Lifting & Sprague-Grundy',
+    ratingMin: 1900,
+    ratingMax: 2200,
+    targetSolves: 50,
+    tags: ['strings', 'trees', 'games'],
+    prerequisites: ['dsu-shortest-paths', 'range-queries'],
+    concepts: [
+      'Polynomial rolling hashes, Prefix Function (KMP), and Z-algorithm',
+      'Binary Lifting for Lowest Common Ancestor (LCA) & Euler Tour flattening',
+      'Impartial games, Nim-sum (XOR), and Grundy numbers (mex)',
+    ],
+    resources: [
+      {
+        title: 'CP-Algorithms — String Processing (KMP, Z, Hashing)',
+        url: 'https://cp-algorithms.com/string/string-hashing.html',
+        source: 'CP-Algorithms',
+      },
+      {
+        title: 'USACO Guide — Binary Jumping & LCA',
+        url: 'https://usaco.guide/plat/binary-jump',
+        source: 'USACO Guide',
+      },
+    ],
+    xpReward: 650,
   },
 ];
 
@@ -259,5 +379,9 @@ export const CORE_TAGS = [
   'graphs',
   'dfs and similar',
   'trees',
+  'shortest paths',
+  'dsu',
   'dp',
+  'combinatorics',
+  'games',
 ];

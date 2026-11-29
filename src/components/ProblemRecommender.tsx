@@ -29,7 +29,7 @@ interface ProblemRecommenderProps {
   onStartTimer: () => void;
 }
 
-const RATINGS = [800, 900, 1000, 1100, 1200, 1300, 1400, 1500, 1600, 1700, 1800, 1900, 2000, 2200];
+const RATINGS = Array.from({ length: 28 }, (_, i) => 800 + i * 100); // 800 to 3500
 
 export const ProblemRecommender: React.FC<ProblemRecommenderProps> = ({
   analysis,
