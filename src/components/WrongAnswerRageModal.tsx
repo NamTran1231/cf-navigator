@@ -103,6 +103,7 @@ export const WrongAnswerRageModal: React.FC<WrongAnswerRageModalProps> = ({
     firedRef.current = { submit: false, buzz: false, smash: false };
 
     let rafId = 0;
+    let closeTimer = 0;
     const start = performance.now();
 
     const tick = (now: number) => {
@@ -124,12 +125,19 @@ export const WrongAnswerRageModal: React.FC<WrongAnswerRageModalProps> = ({
 
       if (ms < DURATION_MS) {
         rafId = requestAnimationFrame(tick);
+      } else {
+        closeTimer = window.setTimeout(() => {
+          onClose();
+        }, 350);
       }
     };
 
     rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
-  }, [open, runId, muted]);
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.clearTimeout(closeTimer);
+    };
+  }, [open, runId, muted, onClose]);
 
   if (!open) return null;
 
