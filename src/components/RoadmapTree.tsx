@@ -22,6 +22,7 @@ interface RoadmapTreeProps {
   problemset: CFProblem[];
   solvedKeys: Set<string>;
   onPracticeNode: (nodeId: string) => void;
+  onOpenProblem: (problemKey: string) => void;
 }
 
 function stageAccent(stageNum: number): string {
@@ -39,6 +40,7 @@ export const RoadmapTree: React.FC<RoadmapTreeProps> = ({
   problemset,
   solvedKeys,
   onPracticeNode,
+  onOpenProblem,
 }) => {
   const [selectedId, setSelectedId] = useState<string>(activeNodeId);
   const [showOnlyUnsolved, setShowOnlyUnsolved] = useState(true);
@@ -296,6 +298,7 @@ export const RoadmapTree: React.FC<RoadmapTreeProps> = ({
                           href={getProblemUrl(prob)}
                           target="_blank"
                           rel="noopener noreferrer"
+                          onClick={() => !isSolved && onOpenProblem(key)}
                           className="group flex items-center justify-between gap-2 px-3 py-2 transition hover:bg-[#161d2d]"
                         >
                           <div className="flex min-w-0 items-center gap-2">

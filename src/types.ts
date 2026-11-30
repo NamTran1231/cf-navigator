@@ -92,6 +92,8 @@ export interface UserProfileAnalysis {
   eloUncertainty: number;
   hybridRating: number;
   hybridSummary: string;
+  trackedSolveCount: number;
+  avgTrackedMinutes: number | null;
   isUnrated: boolean;
   totalSolved: number;
   totalSubmissions: number;

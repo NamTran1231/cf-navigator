@@ -18,6 +18,7 @@ import {
   UserProfileAnalysis,
 } from '../types';
 import { getProblemUrl, getRankStyle } from '../lib/cfApi';
+import { ProblemStartMap } from '../lib/solveTimerStore';
 
 interface ProblemRecommenderProps {
   analysis: UserProfileAnalysis;
@@ -26,6 +27,9 @@ interface ProblemRecommenderProps {
   recommendation: RecommendationResult | null;
   onReroll: () => void;
   onStartTimer: () => void;
+  problemStartTimes: ProblemStartMap;
+  onOpenProblem: (problemKey: string) => void;
+  onResetProblemStart: (problemKey: string) => void;
 }
 
 const RATINGS = Array.from({ length: 28 }, (_, i) => 800 + i * 100); // 800 to 3500
@@ -51,6 +55,9 @@ export const ProblemRecommender: React.FC<ProblemRecommenderProps> = ({
   recommendation,
   onReroll,
   onStartTimer,
+  problemStartTimes,
+  onOpenProblem,
+  onResetProblemStart,
 }) => {
   const [hideTags, setHideTags] = useState(true);
 
@@ -375,6 +382,7 @@ export const ProblemRecommender: React.FC<ProblemRecommenderProps> = ({
                     href={recommendation.url}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={() => onOpenProblem(recommendation.key)}
                     className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-blue-500"
                   >
                     Solve on Codeforces
@@ -391,14 +399,33 @@ export const ProblemRecommender: React.FC<ProblemRecommenderProps> = ({
                 </button>
               </div>
 
-              <button
-                type="button"
-                onClick={onStartTimer}
-                className="inline-flex items-center gap-1.5 rounded-md border border-[#222d42] bg-[#0b0f17] px-3 py-2 text-xs text-slate-300 transition hover:border-amber-500/50 hover:text-amber-300"
-              >
-                <Timer className="h-3.5 w-3.5 text-amber-400" />
-                Start 45m Timer
-              </button>
+              <div className="flex items-center gap-2">
+                {recommendation && problemStartTimes[recommendation.key] && (
+                  <span className="inline-flex items-center gap-1.5 rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 font-mono text-[10px] text-emerald-300">
+                    Tracking ·{' '}
+                    {new Date(problemStartTimes[recommendation.key] * 1000).toLocaleTimeString([], {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                    <button
+                      type="button"
+                      onClick={() => onResetProblemStart(recommendation.key)}
+                      className="ml-1 text-slate-400 underline hover:text-white"
+                      title="Clear start timestamp"
+                    >
+                      reset
+                    </button>
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={onStartTimer}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[#222d42] bg-[#0b0f17] px-3 py-2 text-xs text-slate-300 transition hover:border-amber-500/50 hover:text-amber-300"
+                >
+                  <Timer className="h-3.5 w-3.5 text-amber-400" />
+                  45m Timer
+                </button>
+              </div>
             </div>
           </div>
         </div>

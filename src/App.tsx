@@ -14,6 +14,12 @@ import {
 } from './lib/cfApi';
 import { analyzeProfile, pickRecommendedProblem } from './lib/analyzer';
 import {
+  clearProblemStart,
+  loadProblemStartTimes,
+  ProblemStartMap,
+  recordProblemStart,
+} from './lib/solveTimerStore';
+import {
   CFProblem,
   RecommendationFilter,
   RecommendationResult,
@@ -54,6 +60,7 @@ export function App() {
   const [skippedKeys, setSkippedKeys] = useState<Set<string>>(new Set());
   const [recommendation, setRecommendation] = useState<RecommendationResult | null>(null);
   const [timerSignal, setTimerSignal] = useState(0);
+  const [startTimes, setStartTimes] = useState<ProblemStartMap>(() => loadProblemStartTimes());
 
   const syncHandle = useCallback(
     async (rawHandle: string, forceProblemsetRefresh = false) => {
@@ -78,7 +85,7 @@ export function App() {
           setProblemset(problems);
         }
 
-        const result = analyzeProfile(user, submissions);
+        const result = analyzeProfile(user, submissions, loadProblemStartTimes());
         setAnalysis(result);
         setActiveHandle(user.handle);
         localStorage.setItem(SAVED_HANDLE_KEY, user.handle);
@@ -170,6 +177,15 @@ export function App() {
     setTimeout(() => {
       recommenderRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 50);
+  };
+
+  const handleOpenProblem = (problemKey: string) => {
+    setStartTimes(recordProblemStart(problemKey));
+    setTimerSignal((n) => n + 1);
+  };
+
+  const handleResetProblemStart = (problemKey: string) => {
+    setStartTimes(clearProblemStart(problemKey));
   };
 
   const avatarUrl = analysis ? sanitizeHttpsUrl(analysis.user.avatar) : null;
@@ -314,6 +330,9 @@ export function App() {
                   recommendation={recommendation}
                   onReroll={handleReroll}
                   onStartTimer={() => setTimerSignal((n) => n + 1)}
+                  problemStartTimes={startTimes}
+                  onOpenProblem={handleOpenProblem}
+                  onResetProblemStart={handleResetProblemStart}
                 />
               </div>
             )}
@@ -325,6 +344,7 @@ export function App() {
                 problemset={problemset}
                 solvedKeys={analysis.solvedKeys}
                 onPracticeNode={handlePracticeNode}
+                onOpenProblem={handleOpenProblem}
               />
             )}
 

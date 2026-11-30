@@ -11,6 +11,7 @@ import {
   UserProfileAnalysis,
 } from '../types';
 import { getProblemKey, getProblemUrl } from './cfApi';
+import { ProblemStartMap } from './solveTimerStore';
 
 function toLocalDayKey(unixSeconds: number): string {
   const d = new Date(unixSeconds * 1000);
@@ -30,7 +31,8 @@ export function solveProbability(userRating: number, problemRating: number): num
 
 export function analyzeProfile(
   user: CFUser,
-  submissions: CFSubmission[]
+  submissions: CFSubmission[],
+  problemStartTimes: ProblemStartMap = {}
 ): UserProfileAnalysis {
   const isUnrated = !user.rating || user.rating <= 0;
   const effectiveRating = isUnrated ? 800 : Math.max(800, user.rating!);
@@ -123,6 +125,7 @@ export function analyzeProfile(
   const problemEvents = new Map<
     string,
     {
+      key: string;
       rating: number;
       tags: string[];
       solved: boolean;
@@ -147,6 +150,7 @@ export function analyzeProfile(
     let ev = problemEvents.get(key);
     if (!ev) {
       ev = {
+        key,
         rating: bucket,
         tags: sub.problem.tags || [],
         solved: false,
@@ -187,6 +191,9 @@ export function analyzeProfile(
     tagSigma.set(tag, 180);
   }
 
+  let trackedSolveCount = 0;
+  let trackedMinutesSum = 0;
+
   for (const ev of orderedEvents) {
     const eventTime = ev.firstAcTime ?? ev.firstAttemptTime;
     const gapDays = Math.max(0, (eventTime - lastEventSec) / 86400);
@@ -195,7 +202,7 @@ export function analyzeProfile(
     }
     lastEventSec = eventTime;
 
-    // Outcome score S in [0, 1] accounting for retries & long struggle
+    // Outcome score S in [0, 1] accounting for retries AND true tracked total solve time
     let score = 0;
     if (ev.solved) {
       if (ev.wrongBeforeAc === 0) score = 1.0;
@@ -203,10 +210,38 @@ export function analyzeProfile(
       else if (ev.wrongBeforeAc <= 4) score = 0.75;
       else score = 0.62;
 
-      const elapsedMin =
-        ev.firstAcTime !== null ? (ev.firstAcTime - ev.firstAttemptTime) / 60 : 0;
-      if (elapsedMin > 120) {
-        score = Math.max(0.55, score - 0.08);
+      // Prefer exact local open-to-AC duration when opened through CF Navigator (valid if <= 12h)
+      const openedAt = problemStartTimes[ev.key];
+      let totalSolveMin: number | null = null;
+      if (openedAt && ev.firstAcTime && ev.firstAcTime >= openedAt) {
+        const diffMin = (ev.firstAcTime - openedAt) / 60;
+        if (diffMin <= 720) {
+          totalSolveMin = diffMin;
+          trackedSolveCount += 1;
+          trackedMinutesSum += diffMin;
+        }
+      }
+
+      if (totalSolveMin !== null) {
+        // True total solve-time calibration:
+        // <= 25 min: fast & clean (keep full score)
+        // 25..45 min: solid sweet-spot solve (-0.04)
+        // 45..90 min: slow / needed hints (-0.16)
+        // > 90 min: heavy struggle / likely editorial (-0.28)
+        if (totalSolveMin > 90) {
+          score = Math.max(0.5, score - 0.28);
+        } else if (totalSolveMin > 45) {
+          score = Math.max(0.55, score - 0.16);
+        } else if (totalSolveMin > 25) {
+          score = Math.max(0.6, score - 0.04);
+        }
+      } else {
+        // Fallback: gap between first submission and first AC
+        const elapsedMin =
+          ev.firstAcTime !== null ? (ev.firstAcTime - ev.firstAttemptTime) / 60 : 0;
+        if (elapsedMin > 120) {
+          score = Math.max(0.55, score - 0.08);
+        }
       }
     }
 
@@ -254,9 +289,12 @@ export function analyzeProfile(
     hybridRating = Math.max(minBound, Math.min(maxBound, practiceRating));
   }
 
+  const avgTrackedMinutes =
+    trackedSolveCount > 0 ? Math.round(trackedMinutesSum / trackedSolveCount) : null;
+
   const hybridSummary = `Elo *${practiceRating} ± ${eloUncertainty}${
-    idleDays >= 21 ? ` · ${Math.round(idleDays)}d idle` : ''
-  }`;
+    avgTrackedMinutes !== null ? ` · avg ${avgTrackedMinutes}m/solve (${trackedSolveCount})` : ''
+  }${idleDays >= 21 ? ` · ${Math.round(idleDays)}d idle` : ''}`;
 
   // Upsolve Queue
   const upsolveQueue: UpsolveItem[] = [];
@@ -425,6 +463,8 @@ export function analyzeProfile(
     eloUncertainty,
     hybridRating,
     hybridSummary,
+    trackedSolveCount,
+    avgTrackedMinutes,
     isUnrated,
     totalSolved: solvedMap.size,
     totalSubmissions: submissions.length,
