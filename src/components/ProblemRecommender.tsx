@@ -155,10 +155,10 @@ export const ProblemRecommender: React.FC<ProblemRecommenderProps> = ({
                 <p className="mt-2 border-t border-[#1b2436] pt-2 text-[11px] leading-relaxed text-slate-400">
                   {filter.sweetSpotAnchor === 'hybrid' ? (
                     <>
-                      <strong className="text-slate-300">How Hybrid works:</strong> Steps up +100
-                      (up to +400 above contest rating) when you pass volume (1.5× for Virtual/Contest
-                      AC), low struggle, breadth, and recency checks. Steps back -100 for recovery if
-                      struggling or rusty.
+                      <strong className="text-slate-300">How Hybrid Elo works:</strong> Replays
+                      your submissions as Elo/IRT matches (1.5× weight for Virtual/Contest AC,
+                      per-tag Elo, and spaced-repetition decay) to pick problems right in your{' '}
+                      <span className="text-slate-200">50–65% optimal learning zone</span>.
                     </>
                   ) : (
                     <>
@@ -168,57 +168,6 @@ export const ProblemRecommender: React.FC<ProblemRecommenderProps> = ({
                     </>
                   )}
                 </p>
-
-                {/* Live Next-Tier Checklist for Hybrid */}
-                {filter.mode === 'sweet_spot' &&
-                  filter.sweetSpotAnchor === 'hybrid' &&
-                  analysis.hybridNextCheck && (
-                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-[#1b2436] pt-2.5 font-mono text-[10px]">
-                      <span className="text-slate-400">
-                        Next *{analysis.hybridNextCheck.targetTier}:
-                      </span>
-                      {(
-                        [
-                          {
-                            ok: analysis.hybridNextCheck.solvesOk,
-                            label: `Solves ${analysis.hybridNextCheck.weightedSolves}/${analysis.hybridNextCheck.requiredSolves}`,
-                          },
-                          {
-                            ok: analysis.hybridNextCheck.tagsOk,
-                            label: `Tags ${analysis.hybridNextCheck.tagsCount}/${analysis.hybridNextCheck.requiredTags}`,
-                          },
-                          {
-                            ok: analysis.hybridNextCheck.retriesOk,
-                            label: `Wrong ${analysis.hybridNextCheck.avgWrong}≤2.5`,
-                          },
-                          {
-                            ok: analysis.hybridNextCheck.finishOk,
-                            label: `Finish ${analysis.hybridNextCheck.completionRate}%≥45%`,
-                          },
-                          {
-                            ok: analysis.hybridNextCheck.smoothOk,
-                            label: `Smooth ${analysis.hybridNextCheck.smoothRate}%≥50%`,
-                          },
-                          {
-                            ok: analysis.hybridNextCheck.recencyOk,
-                            label: `Recent ${analysis.hybridNextCheck.recentSolves}/3`,
-                          },
-                        ] as const
-                      ).map((pill) => (
-                        <span
-                          key={pill.label}
-                          className={`rounded border px-1.5 py-0.5 ${
-                            pill.ok
-                              ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300'
-                              : 'border-[#2a3752] bg-[#111622] text-slate-400'
-                          }`}
-                        >
-                          {pill.ok ? '✓ ' : ''}
-                          {pill.label}
-                        </span>
-                      ))}
-                    </div>
-                  )}
               </div>
             )}
 
@@ -330,6 +279,19 @@ export const ProblemRecommender: React.FC<ProblemRecommenderProps> = ({
                           *{recommendation.problem.rating}
                         </span>
                       )}
+                      <span
+                        className={`rounded border px-2 py-0.5 font-mono text-[11px] font-semibold ${
+                          recommendation.predictedSolveChance >= 45 &&
+                          recommendation.predictedSolveChance <= 70
+                            ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300'
+                            : recommendation.predictedSolveChance < 45
+                              ? 'border-amber-500/35 bg-amber-500/15 text-amber-300'
+                              : 'border-slate-600/50 bg-slate-800/70 text-slate-300'
+                        }`}
+                        title="Predicted solve probability from Elo / IRT logistic model"
+                      >
+                        ~{recommendation.predictedSolveChance}% solve chance
+                      </span>
                       {recommendation.problem.solvedCount !== undefined && (
                         <span className="font-mono text-xs text-slate-400">
                           ×{recommendation.problem.solvedCount.toLocaleString()} solved

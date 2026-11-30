@@ -40,6 +40,8 @@ export interface TagStat {
   totalAttempts: number;
   acceptanceRate: number;
   avgSolvedRating: number;
+  estimatedRating: number; // Per-tag Elo estimate
+  daysSinceLastSolved: number | null; // Spaced-repetition rustiness
   weaknessScore: number; // Higher = weaker / needs more focus
   status: 'strong' | 'developing' | 'weak' | 'untouched';
 }
@@ -83,32 +85,13 @@ export interface RoadmapNodeProgress {
   recentSolved: CFProblem[];
 }
 
-export interface HybridTierCheck {
-  targetTier: number;
-  weightedSolves: number;
-  requiredSolves: number;
-  tagsCount: number;
-  requiredTags: number;
-  avgWrong: number;
-  completionRate: number; // 0..100
-  smoothRate: number; // 0..100
-  recentSolves: number;
-  recencyOk: boolean;
-  solvesOk: boolean;
-  tagsOk: boolean;
-  retriesOk: boolean;
-  finishOk: boolean;
-  smoothOk: boolean;
-  isRecoveryDrop: boolean;
-}
-
 export interface UserProfileAnalysis {
   user: CFUser;
   effectiveRating: number;
   practiceRating: number;
+  eloUncertainty: number;
   hybridRating: number;
   hybridSummary: string;
-  hybridNextCheck: HybridTierCheck | null;
   isUnrated: boolean;
   totalSolved: number;
   totalSubmissions: number;
@@ -145,4 +128,5 @@ export interface RecommendationResult {
   url: string;
   reasons: string[];
   matchScore: number;
+  predictedSolveChance: number; // 1..99 (%)
 }

@@ -31,8 +31,8 @@ export const OverviewStats: React.FC<OverviewStatsProps> = ({ analysis }) => {
         </div>
         <p className="mt-1 font-mono text-[11px] text-slate-500">
           {analysis.isUnrated
-            ? `Unrated · Practice est. *${analysis.practiceRating}`
-            : `Max ${analysis.user.maxRating ?? analysis.user.rating} · Practice *${analysis.practiceRating}`}
+            ? `Unrated · Elo *${analysis.practiceRating} ± ${analysis.eloUncertainty}`
+            : `Max ${analysis.user.maxRating ?? analysis.user.rating} · Elo *${analysis.practiceRating} ± ${analysis.eloUncertainty}`}
         </p>
       </div>
 

@@ -158,9 +158,11 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
                   </span>
                 </div>
                 <p className="mt-0.5 font-mono text-[11px] text-slate-500">
-                  {stat.solved} AC ·{' '}
+                  Elo *{stat.estimatedRating} · {stat.solved} AC ·{' '}
                   {stat.totalAttempts > 0 ? `${stat.acceptanceRate}% rate` : '0 attempts'}
-                  {stat.avgSolvedRating > 0 ? ` · avg *${stat.avgSolvedRating}` : ''}
+                  {stat.daysSinceLastSolved !== null
+                    ? ` · ${stat.daysSinceLastSolved === 0 ? 'today' : `${stat.daysSinceLastSolved}d ago`}`
+                    : ' · never'}
                 </p>
               </div>
 

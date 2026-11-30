@@ -3,7 +3,6 @@ import {
   CFProblem,
   CFSubmission,
   CFUser,
-  HybridTierCheck,
   RecommendationFilter,
   RecommendationResult,
   RoadmapNodeProgress,
@@ -21,12 +20,21 @@ function toLocalDayKey(unixSeconds: number): string {
   return `${y}-${m}-${day}`;
 }
 
+/**
+ * Codeforces / IRT logistic solve probability:
+ * P(solve) = 1 / (1 + 10^((R_problem - R_user) / 400))
+ */
+export function solveProbability(userRating: number, problemRating: number): number {
+  return 1 / (1 + Math.pow(10, (problemRating - userRating) / 400));
+}
+
 export function analyzeProfile(
   user: CFUser,
   submissions: CFSubmission[]
 ): UserProfileAnalysis {
   const isUnrated = !user.rating || user.rating <= 0;
   const effectiveRating = isUnrated ? 800 : Math.max(800, user.rating!);
+  const nowSec = Math.floor(Date.now() / 1000);
 
   const solvedMap = new Map<string, CFProblem>();
   const failedMap = new Map<
@@ -37,6 +45,7 @@ export function analyzeProfile(
   const tagSolvedSet = new Map<string, Set<string>>();
   const tagSolvedRatings = new Map<string, number[]>();
   const tagFailCount = new Map<string, number>();
+  const tagLastSolvedSec = new Map<string, number>();
 
   for (const tag of CORE_TAGS) {
     tagSolvedSet.set(tag, new Set());
@@ -45,7 +54,7 @@ export function analyzeProfile(
   }
 
   const solvedDays = new Set<string>();
-  const todayKey = toLocalDayKey(Math.floor(Date.now() / 1000));
+  const todayKey = toLocalDayKey(nowSec);
   const solvedTodayKeys = new Set<string>();
 
   for (const sub of submissions) {
@@ -58,6 +67,13 @@ export function analyzeProfile(
       solvedDays.add(dayKey);
       if (dayKey === todayKey) {
         solvedTodayKeys.add(key);
+      }
+
+      for (const tag of tags) {
+        const prev = tagLastSolvedSec.get(tag) ?? 0;
+        if (sub.creationTimeSeconds > prev) {
+          tagLastSolvedSec.set(tag, sub.creationTimeSeconds);
+        }
       }
 
       if (!solvedMap.has(key)) {
@@ -93,9 +109,18 @@ export function analyzeProfile(
     }
   }
 
-  // Rating distribution (800 to 3500) + multi-factor struggle/recency/breadth/virtual tracking for Hybrid Rating
+  // Rating distribution (800 to 3500)
   const ratingDistribution: Record<number, number> = {};
-  const problemStats = new Map<
+  for (const prob of solvedMap.values()) {
+    if (!prob.rating) continue;
+    const bucket = Math.min(3500, Math.max(800, prob.rating));
+    ratingDistribution[bucket] = (ratingDistribution[bucket] || 0) + 1;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Elo / IRT Chronological Skill Replay (Global + Per-Tag Ratings + Uncertainty)
+  // ---------------------------------------------------------------------------
+  const problemEvents = new Map<
     string,
     {
       rating: number;
@@ -105,11 +130,9 @@ export function analyzeProfile(
       firstAttemptTime: number;
       firstAcTime: number | null;
       wrongBeforeAc: number;
-      totalWrong: number;
     }
   >();
 
-  // Process submissions oldest -> newest to accurately measure struggle before first AC
   const chronoSubs = [...submissions].sort(
     (a, b) => a.creationTimeSeconds - b.creationTimeSeconds
   );
@@ -121,9 +144,9 @@ export function analyzeProfile(
 
     const key = getProblemKey(sub.problem);
     const bucket = Math.min(3500, Math.max(800, sub.problem.rating));
-    let st = problemStats.get(key);
-    if (!st) {
-      st = {
+    let ev = problemEvents.get(key);
+    if (!ev) {
+      ev = {
         rating: bucket,
         tags: sub.problem.tags || [],
         solved: false,
@@ -131,168 +154,111 @@ export function analyzeProfile(
         firstAttemptTime: sub.creationTimeSeconds,
         firstAcTime: null,
         wrongBeforeAc: 0,
-        totalWrong: 0,
       };
-      problemStats.set(key, st);
+      problemEvents.set(key, ev);
     }
 
     if (verdict === 'OK') {
       const pType = sub.author?.participantType;
       if (pType === 'CONTESTANT' || pType === 'VIRTUAL') {
-        st.isTimedAc = true;
+        ev.isTimedAc = true;
       }
-      if (!st.solved) {
-        st.solved = true;
-        st.firstAcTime = sub.creationTimeSeconds;
+      if (!ev.solved) {
+        ev.solved = true;
+        ev.firstAcTime = sub.creationTimeSeconds;
       }
-    } else {
-      st.totalWrong += 1;
-      if (!st.solved) {
-        st.wrongBeforeAc += 1;
+    } else if (!ev.solved) {
+      ev.wrongBeforeAc += 1;
+    }
+  }
+
+  const orderedEvents = Array.from(problemEvents.values()).sort(
+    (a, b) => (a.firstAcTime ?? a.firstAttemptTime) - (b.firstAcTime ?? b.firstAttemptTime)
+  );
+
+  let globalElo = 800;
+  let globalSigma = 180; // Glicko-style uncertainty
+  let lastEventSec = orderedEvents[0]?.firstAttemptTime ?? nowSec;
+
+  const tagElo = new Map<string, number>();
+  const tagSigma = new Map<string, number>();
+  for (const tag of CORE_TAGS) {
+    tagElo.set(tag, 800);
+    tagSigma.set(tag, 180);
+  }
+
+  for (const ev of orderedEvents) {
+    const eventTime = ev.firstAcTime ?? ev.firstAttemptTime;
+    const gapDays = Math.max(0, (eventTime - lastEventSec) / 86400);
+    if (gapDays > 7) {
+      globalSigma = Math.min(180, globalSigma + (gapDays - 7) * 0.55);
+    }
+    lastEventSec = eventTime;
+
+    // Outcome score S in [0, 1] accounting for retries & long struggle
+    let score = 0;
+    if (ev.solved) {
+      if (ev.wrongBeforeAc === 0) score = 1.0;
+      else if (ev.wrongBeforeAc <= 2) score = 0.88;
+      else if (ev.wrongBeforeAc <= 4) score = 0.75;
+      else score = 0.62;
+
+      const elapsedMin =
+        ev.firstAcTime !== null ? (ev.firstAcTime - ev.firstAttemptTime) / 60 : 0;
+      if (elapsedMin > 120) {
+        score = Math.max(0.55, score - 0.08);
+      }
+    }
+
+    const timedWeight = ev.isTimedAc ? 1.5 : 1.0;
+    const attemptWeight = ev.solved ? 1.0 : 0.42;
+    const kGlobal = Math.max(14, Math.min(46, globalSigma * 0.28)) * timedWeight * attemptWeight;
+
+    const expectedGlobal = solveProbability(globalElo, ev.rating);
+    globalElo = Math.max(800, Math.min(3500, globalElo + kGlobal * (score - expectedGlobal)));
+
+    if (ev.solved) {
+      globalSigma = Math.max(45, globalSigma * 0.965);
+    }
+
+    // Per-tag Elo updates
+    for (const tag of ev.tags) {
+      if (!tagElo.has(tag)) continue;
+      const curTagR = tagElo.get(tag)!;
+      const curTagS = tagSigma.get(tag)!;
+      const kTag = Math.max(16, Math.min(50, curTagS * 0.3)) * timedWeight * attemptWeight;
+      const expectedTag = solveProbability(curTagR, ev.rating);
+      const nextTagR = Math.max(800, Math.min(3500, curTagR + kTag * (score - expectedTag)));
+      tagElo.set(tag, nextTagR);
+      if (ev.solved) {
+        tagSigma.set(tag, Math.max(55, curTagS * 0.95));
       }
     }
   }
 
-  for (const prob of solvedMap.values()) {
-    if (!prob.rating) continue;
-    const bucket = Math.min(3500, Math.max(800, prob.rating));
-    ratingDistribution[bucket] = (ratingDistribution[bucket] || 0) + 1;
+  // Account for inactivity since the user's most recent submission
+  const idleDays = orderedEvents.length > 0 ? Math.max(0, (nowSec - lastEventSec) / 86400) : 0;
+  if (idleDays > 14) {
+    globalSigma = Math.min(180, globalSigma + (idleDays - 14) * 0.6);
   }
 
+  const practiceRating = Math.round(globalElo / 10) * 10;
+  const eloUncertainty = Math.round(globalSigma);
+
+  // Soft editorial guard relative to official contest rating (if rated)
   const contestBase = Math.floor(effectiveRating / 100) * 100;
-  const ninetyDaysAgo = Math.floor(Date.now() / 1000) - 90 * 86400;
-  const hasRecentActivity = chronoSubs.some((s) => s.creationTimeSeconds >= ninetyDaysAgo);
-
-  const evalTier = (tier: number, strict: boolean) => {
-    let solvedCount = 0;
-    let weightedSolves = 0;
-    let attemptedCount = 0;
-    let totalWrongBeforeAc = 0;
-    let recentSolved = 0;
-    let quickSolved = 0;
-    const distinctTags = new Set<string>();
-
-    for (const st of problemStats.values()) {
-      if (st.rating < tier) continue;
-      attemptedCount += 1;
-      if (st.solved) {
-        solvedCount += 1;
-        weightedSolves += st.isTimedAc ? 1.5 : 1.0;
-        totalWrongBeforeAc += st.wrongBeforeAc;
-        if (st.firstAcTime && st.firstAcTime >= ninetyDaysAgo) {
-          recentSolved += 1;
-        }
-        const elapsedSec =
-          st.firstAcTime !== null ? Math.max(0, st.firstAcTime - st.firstAttemptTime) : 0;
-        if (st.wrongBeforeAc === 0 || elapsedSec <= 3600) {
-          quickSolved += 1;
-        }
-        for (const tag of st.tags) {
-          if (CORE_TAGS.includes(tag)) distinctTags.add(tag);
-        }
-      }
-    }
-
-    const requiredSolves = strict ? 15 : 10;
-    const requiredTags = strict ? 4 : 3;
-    const avgWrong = solvedCount > 0 ? totalWrongBeforeAc / solvedCount : 0;
-    const completionRate = attemptedCount > 0 ? solvedCount / attemptedCount : 0;
-    const smoothRate = solvedCount > 0 ? quickSolved / solvedCount : 0;
-
-    const solvesOk = weightedSolves >= requiredSolves;
-    const tagsOk = distinctTags.size >= requiredTags;
-    const retriesOk = solvedCount > 0 && avgWrong <= 2.5;
-    const finishOk = completionRate >= 0.45;
-    const smoothOk = smoothRate >= 0.5;
-    const recencyOk = !hasRecentActivity || recentSolved >= 3;
-
-    return {
-      passed: solvesOk && tagsOk && retriesOk && finishOk && smoothOk && recencyOk,
-      solvedCount,
-      weightedSolves: Math.round(weightedSolves * 10) / 10,
-      requiredSolves,
-      tagsCount: distinctTags.size,
-      requiredTags,
-      avgWrong: Math.round(avgWrong * 10) / 10,
-      completionRate: Math.round(completionRate * 100),
-      smoothRate: Math.round(smoothRate * 100),
-      recentSolves: recentSolved,
-      attemptedCount,
-      solvesOk,
-      tagsOk,
-      retriesOk,
-      finishOk,
-      smoothOk,
-      recencyOk,
-    };
-  };
-
-  let practiceRating = 800;
-  let hybridSummary = 'Baseline 800 (building volume & consistency)';
-  let hybridNextCheck: HybridTierCheck | null = null;
-  const maxAllowedTier = isUnrated ? 3300 : Math.min(3300, contestBase + 400);
-
-  for (let tier = 900; tier <= maxAllowedTier; tier += 100) {
-    const strict = !isUnrated && tier > contestBase + 200;
-    const ev = evalTier(tier, strict);
-
-    if (ev.passed) {
-      practiceRating = tier;
-      hybridSummary = `${ev.weightedSolves}w solves · ${(ev.avgWrong + 1).toFixed(1)} tries/AC · ${ev.completionRate}% finish · ${ev.tagsCount} tags`;
-    } else {
-      hybridNextCheck = {
-        targetTier: tier,
-        weightedSolves: ev.weightedSolves,
-        requiredSolves: ev.requiredSolves,
-        tagsCount: ev.tagsCount,
-        requiredTags: ev.requiredTags,
-        avgWrong: ev.avgWrong,
-        completionRate: ev.completionRate,
-        smoothRate: ev.smoothRate,
-        recentSolves: ev.recentSolves,
-        recencyOk: ev.recencyOk,
-        solvesOk: ev.solvesOk,
-        tagsOk: ev.tagsOk,
-        retriesOk: ev.retriesOk,
-        finishOk: ev.finishOk,
-        smoothOk: ev.smoothOk,
-        isRecoveryDrop: false,
-      };
-      break;
-    }
-  }
-
   let hybridRating = practiceRating;
-  let isRecoveryDrop = false;
-
   if (!isUnrated) {
-    if (practiceRating >= contestBase) {
-      hybridRating = Math.min(practiceRating, contestBase + 400);
-    } else {
-      // Check if user is actively struggling or rusty at contestBase -> gentle -100 recovery drop
-      const atContest = evalTier(contestBase, false);
-      const struggling =
-        atContest.attemptedCount >= 5 &&
-        (atContest.completionRate < 35 || atContest.avgWrong > 3.0);
-      const rusty = hasRecentActivity && atContest.recentSolves === 0;
-
-      if (contestBase > 800 && (struggling || rusty)) {
-        hybridRating = Math.max(800, contestBase - 100);
-        isRecoveryDrop = true;
-        hybridSummary = struggling
-          ? `Recovery -100 (${atContest.completionRate}% finish at *${contestBase})`
-          : `Recovery -100 (no recent *${contestBase}+ solves in 90d)`;
-      } else {
-        hybridRating = contestBase;
-      }
-    }
+    const minBound = Math.max(800, contestBase - 100);
+    const maxBound = Math.min(3500, contestBase + 400);
+    hybridRating = Math.max(minBound, Math.min(maxBound, practiceRating));
   }
 
-  if (hybridNextCheck) {
-    hybridNextCheck.isRecoveryDrop = isRecoveryDrop;
-  }
+  const hybridSummary = `Elo *${practiceRating} ± ${eloUncertainty}${
+    idleDays >= 21 ? ` · ${Math.round(idleDays)}d idle` : ''
+  }`;
 
-  // Upsolve Queue (attempted, never solved, prefer rated & recent)
+  // Upsolve Queue
   const upsolveQueue: UpsolveItem[] = [];
   for (const [key, info] of failedMap.entries()) {
     if (!solvedMap.has(key) && info.problem.contestId) {
@@ -307,7 +273,7 @@ export function analyzeProfile(
   }
   upsolveQueue.sort((a, b) => b.lastAttemptSeconds - a.lastAttemptSeconds);
 
-  // Tag Mastery & Weakness Scoring
+  // Tag Mastery, Per-Tag Elo & Spaced-Repetition Weakness Scoring
   const allTags = new Set<string>([...CORE_TAGS, ...tagSolvedSet.keys()]);
   const tagStats: TagStat[] = [];
 
@@ -322,23 +288,30 @@ export function analyzeProfile(
         ? Math.round(ratings.reduce((a, b) => a + b, 0) / ratings.length)
         : 0;
 
-    // Weakness score: high if core tag has few solves, low accuracy, or low avg rating
+    const estimatedRating = Math.round((tagElo.get(tag) ?? 800) / 10) * 10;
+    const lastSec = tagLastSolvedSec.get(tag);
+    const daysSinceLastSolved = lastSec ? Math.max(0, Math.floor((nowSec - lastSec) / 86400)) : null;
+
     const isCore = CORE_TAGS.includes(tag);
     let weaknessScore = 0;
     if (isCore) {
-      const scarcityPenalty = Math.max(0, 10 - solved) * 5;
-      const failPenalty = totalAttempts > 0 ? (100 - acceptanceRate) * 0.55 : 25;
-      const ratingGap =
-        avgSolvedRating > 0 ? Math.max(0, effectiveRating - avgSolvedRating) * 0.08 : 20;
-      weaknessScore = Math.round(scarcityPenalty + failPenalty + ratingGap);
+      const eloGap = Math.max(0, hybridRating - estimatedRating) * 0.14;
+      const scarcityPenalty = Math.max(0, 8 - solved) * 4.5;
+      const failPenalty = totalAttempts > 0 ? (100 - acceptanceRate) * 0.45 : 22;
+      // Spaced-repetition rustiness bonus (peaks after 30+ days without practicing a learned tag)
+      const decayBonus =
+        daysSinceLastSolved !== null && daysSinceLastSolved >= 14
+          ? Math.min(20, (daysSinceLastSolved - 14) * 0.6)
+          : 0;
+      weaknessScore = Math.round(eloGap + scarcityPenalty + failPenalty + decayBonus);
     } else {
-      weaknessScore = Math.round((totalAttempts > 0 ? (100 - acceptanceRate) * 0.4 : 0));
+      weaknessScore = Math.round(totalAttempts > 0 ? (100 - acceptanceRate) * 0.4 : 0);
     }
 
     let status: TagStat['status'] = 'developing';
     if (solved === 0 && failedAttempts === 0) {
       status = 'untouched';
-    } else if (solved >= 8 && acceptanceRate >= 45) {
+    } else if (solved >= 8 && acceptanceRate >= 45 && estimatedRating >= hybridRating - 100) {
       status = 'strong';
     } else if ((failedAttempts >= 3 && acceptanceRate < 35) || solved <= 2) {
       status = 'weak';
@@ -351,6 +324,8 @@ export function analyzeProfile(
       totalAttempts,
       acceptanceRate,
       avgSolvedRating,
+      estimatedRating,
+      daysSinceLastSolved,
       weaknessScore,
       status,
     });
@@ -363,7 +338,7 @@ export function analyzeProfile(
 
   const strongTags = [...tagStats]
     .filter((t) => t.solved > 0)
-    .sort((a, b) => b.solved - a.solved || b.acceptanceRate - a.acceptanceRate)
+    .sort((a, b) => b.estimatedRating - a.estimatedRating || b.solved - a.solved)
     .slice(0, 5);
 
   // Roadmap Evaluation
@@ -431,9 +406,8 @@ export function analyzeProfile(
     roadmapProgress.find((n) => n.status !== 'completed') ||
     roadmapProgress[roadmapProgress.length - 1];
 
-  // Calculate daily solve streak
+  // Daily solve streak
   let currentStreak = 0;
-  const nowSec = Math.floor(Date.now() / 1000);
   const startOffset = solvedDays.has(todayKey) ? 0 : 1;
   for (let i = startOffset; i < 365; i++) {
     const key = toLocalDayKey(nowSec - i * 86400);
@@ -448,9 +422,9 @@ export function analyzeProfile(
     user,
     effectiveRating,
     practiceRating,
+    eloUncertainty,
     hybridRating,
     hybridSummary,
-    hybridNextCheck,
     isUnrated,
     totalSolved: solvedMap.size,
     totalSubmissions: submissions.length,
@@ -470,6 +444,28 @@ export function analyzeProfile(
   };
 }
 
+function getEffectiveSkillForProblem(
+  analysis: UserProfileAnalysis,
+  problem: CFProblem,
+  anchor: 'contest' | 'hybrid',
+  tagStatMap: Map<string, TagStat>
+): number {
+  if (anchor === 'contest') {
+    return analysis.effectiveRating;
+  }
+  const matchedTagRatings = problem.tags
+    .map((t) => tagStatMap.get(t)?.estimatedRating)
+    .filter((v): v is number => v !== undefined);
+
+  if (matchedTagRatings.length === 0) {
+    return analysis.hybridRating;
+  }
+  const avgTagElo =
+    matchedTagRatings.reduce((a, b) => a + b, 0) / matchedTagRatings.length;
+  // Blend 60% global Hybrid Elo + 40% per-tag Elo so new topics start gently
+  return analysis.hybridRating * 0.6 + avgTagElo * 0.4;
+}
+
 export function pickRecommendedProblem(
   analysis: UserProfileAnalysis,
   problemset: CFProblem[],
@@ -484,14 +480,20 @@ export function pickRecommendedProblem(
     ? analysis.roadmapProgress.find((r) => r.node.id === filter.roadmapNodeId)
     : analysis.activeRoadmapNode;
 
+  const isHybridSweetSpot =
+    filter.mode === 'sweet_spot' && filter.sweetSpotAnchor === 'hybrid';
+
   if (filter.mode === 'sweet_spot') {
-    const anchor =
-      filter.sweetSpotAnchor === 'hybrid'
-        ? analysis.hybridRating
-        : analysis.effectiveRating;
-    const base = Math.floor(anchor / 100) * 100;
-    minR = Math.max(800, base);
-    maxR = Math.min(3500, base + 200);
+    if (isHybridSweetSpot) {
+      // Allow per-tag ZPD adjustment around hybridRating (soft bounds)
+      const base = Math.floor(analysis.hybridRating / 100) * 100;
+      minR = Math.max(800, base - 100);
+      maxR = Math.min(3500, base + 200);
+    } else {
+      const base = Math.floor(analysis.effectiveRating / 100) * 100;
+      minR = Math.max(800, base);
+      maxR = Math.min(3500, base + 200);
+    }
     targetTags = analysis.weakTags.slice(0, 4).map((t) => t.tag);
   } else if (filter.mode === 'roadmap' && targetNode) {
     minR = targetNode.node.ratingMin;
@@ -502,8 +504,14 @@ export function pickRecommendedProblem(
   }
 
   const weakTagMap = new Map(analysis.weakTags.map((t) => [t.tag, t]));
+  const tagStatMap = new Map(analysis.tagStats.map((t) => [t.tag, t]));
 
-  const candidates: Array<{ problem: CFProblem; score: number; key: string }> = [];
+  const candidates: Array<{
+    problem: CFProblem;
+    score: number;
+    key: string;
+    predictedChance: number;
+  }> = [];
 
   for (const p of problemset) {
     if (!p.rating || !p.contestId) continue;
@@ -511,7 +519,19 @@ export function pickRecommendedProblem(
     const key = getProblemKey(p);
     if (analysis.solvedKeys.has(key) || skippedKeys.has(key)) continue;
 
-    // Prefer modern contests (contestId >= 1000) & popular well-tested problems
+    if (filter.mode === 'custom' && filter.selectedTag) {
+      if (!p.tags.includes(filter.selectedTag)) continue;
+    }
+
+    const userSkill = getEffectiveSkillForProblem(
+      analysis,
+      p,
+      filter.sweetSpotAnchor,
+      tagStatMap
+    );
+    const prob = solveProbability(userSkill, p.rating);
+    const predictedChance = Math.max(1, Math.min(99, Math.round(prob * 100)));
+
     let score = 0;
     const solvedCount = p.solvedCount ?? 0;
     score += Math.min(35, Math.log10(Math.max(10, solvedCount)) * 9);
@@ -519,7 +539,6 @@ export function pickRecommendedProblem(
     else if (p.contestId >= 1000) score += 7;
 
     if (filter.mode === 'custom' && filter.selectedTag) {
-      if (!p.tags.includes(filter.selectedTag)) continue;
       score += 30;
     } else if (targetTags.length > 0) {
       const matchingTags = p.tags.filter((t) => targetTags.includes(t));
@@ -527,25 +546,38 @@ export function pickRecommendedProblem(
       score += matchingTags.length * 22;
     }
 
-    // Only gently favor center in sweet_spot mode; never bias custom/roadmap toward the midpoint
-    if (filter.mode === 'sweet_spot') {
+    // ZPD Optimal Challenge Point: peak reward around 55% solve probability in Hybrid Sweet Spot
+    if (isHybridSweetSpot) {
+      const targetProb = 0.56;
+      const dist = Math.abs(prob - targetProb);
+      score += Math.max(0, 32 - dist * 90);
+
+      // Spaced-repetition boost for stale learned tags (>= 14 days since last solved)
+      const hasStaleTag = p.tags.some((t) => {
+        const d = tagStatMap.get(t)?.daysSinceLastSolved;
+        return d !== null && d !== undefined && d >= 14;
+      });
+      if (hasStaleTag) score += 10;
+    } else if (filter.mode === 'sweet_spot') {
       const mid = (minR + maxR) / 2;
       score -= Math.abs(p.rating - mid) * 0.02;
     }
 
-    // Add controlled randomness so rerolling feels fresh while staying high quality
     score += Math.random() * 24;
-
-    candidates.push({ problem: p, score, key });
+    candidates.push({ problem: p, score, key, predictedChance });
   }
 
   if (candidates.length === 0) return null;
 
-  let chosen: { problem: CFProblem; score: number; key: string };
+  let chosen: {
+    problem: CFProblem;
+    score: number;
+    key: string;
+    predictedChance: number;
+  };
 
   if (filter.mode === 'custom') {
-    // Group by rating bucket so every rating in [minR, maxR] has an equal chance
-    const byRating = new Map<number, Array<{ problem: CFProblem; score: number; key: string }>>();
+    const byRating = new Map<number, typeof candidates>();
     for (const c of candidates) {
       const r = c.problem.rating!;
       if (!byRating.has(r)) byRating.set(r, []);
@@ -564,31 +596,47 @@ export function pickRecommendedProblem(
 
   const reasons: string[] = [];
   if (filter.mode === 'sweet_spot') {
-    const anchorLabel =
-      filter.sweetSpotAnchor === 'hybrid'
-        ? `Hybrid anchor · Practice *${analysis.practiceRating}`
-        : 'Contest rating anchor';
-    reasons.push(`In your ${minR}–${maxR} sweet spot (${anchorLabel})`);
+    if (isHybridSweetSpot) {
+      reasons.push(
+        `Optimal challenge zone (~${chosen.predictedChance}% predicted solve chance for your Elo *${analysis.hybridRating})`
+      );
+    } else {
+      reasons.push(`In your ${minR}–${maxR} sweet spot (Contest rating anchor)`);
+    }
+
     const hitWeak = chosen.problem.tags.find((t) => weakTagMap.has(t));
     if (hitWeak) {
       const stat = weakTagMap.get(hitWeak)!;
       reasons.push(
         stat.solved === 0
-          ? `Introduces untouched core tag: ${hitWeak}`
-          : `Strengthens weak tag: ${hitWeak} (${stat.solved} solved, ${stat.acceptanceRate}% AC)`
+          ? `Introduces untouched tag: ${hitWeak} (tag Elo *${stat.estimatedRating})`
+          : `Strengthens ${hitWeak} (tag Elo *${stat.estimatedRating} · ${stat.acceptanceRate}% AC)`
       );
     }
+
+    const staleTag = chosen.problem.tags.find((t) => {
+      const d = tagStatMap.get(t)?.daysSinceLastSolved;
+      return d !== null && d !== undefined && d >= 14;
+    });
+    if (staleTag && staleTag !== hitWeak) {
+      const days = tagStatMap.get(staleTag)!.daysSinceLastSolved!;
+      reasons.push(`Spaced-repetition refresh: ${staleTag} (last solved ${days}d ago)`);
+    }
   } else if (filter.mode === 'roadmap' && targetNode) {
-    reasons.push(`Advances "${targetNode.node.title}" (${targetNode.solvedCount}/${targetNode.targetSolves})`);
+    reasons.push(
+      `Advances "${targetNode.node.title}" (${targetNode.solvedCount}/${targetNode.targetSolves})`
+    );
     const hitTag = chosen.problem.tags.find((t) => targetNode.node.tags.includes(t));
     if (hitTag) reasons.push(`Practices stage skill: ${hitTag}`);
   } else {
-    reasons.push(`Matches custom range ${minR}–${maxR}`);
+    reasons.push(`Randomly sampled from ${minR}–${maxR}`);
     if (filter.selectedTag) reasons.push(`Locked to tag: ${filter.selectedTag}`);
   }
 
   if ((chosen.problem.solvedCount ?? 0) >= 5000) {
-    reasons.push(`Classic beginner-verified problem (${(chosen.problem.solvedCount ?? 0).toLocaleString()} solves)`);
+    reasons.push(
+      `Classic well-tested problem (${(chosen.problem.solvedCount ?? 0).toLocaleString()} solves)`
+    );
   }
 
   return {
@@ -597,5 +645,6 @@ export function pickRecommendedProblem(
     url: getProblemUrl(chosen.problem),
     reasons,
     matchScore: Math.min(99, Math.max(72, Math.round(chosen.score))),
+    predictedSolveChance: chosen.predictedChance,
   };
 }
