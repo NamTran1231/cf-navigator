@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { RotateCcw, Volume2, VolumeX, X } from 'lucide-react';
 
 interface WrongAnswerRageModalProps {
@@ -169,7 +170,7 @@ export const WrongAnswerRageModal: React.FC<WrongAnswerRageModalProps> = ({
 
   const progressPct = Math.round((elapsed / DURATION_MS) * 100);
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
       onClick={onClose}
@@ -590,6 +591,7 @@ export const WrongAnswerRageModal: React.FC<WrongAnswerRageModalProps> = ({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
