@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Flame,
   HelpCircle,
   Pause,
   Play,
@@ -9,6 +10,7 @@ import {
   Timer,
   X,
 } from 'lucide-react';
+import { WrongAnswerRageModal } from './WrongAnswerRageModal';
 
 interface TopBarProps {
   handleInput: string;
@@ -34,6 +36,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   const [secondsLeft, setSecondsLeft] = useState(DEFAULT_SECONDS);
   const [running, setRunning] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
+  const [showRage, setShowRage] = useState(false);
 
   useEffect(() => {
     if (timerSignal > 0) {
@@ -168,6 +171,16 @@ export const TopBar: React.FC<TopBarProps> = ({
 
           <button
             type="button"
+            onClick={() => setShowRage(true)}
+            title="Play 7s Wrong Answer Rage animation"
+            className="inline-flex items-center gap-1 rounded-md border border-rose-500/30 bg-rose-500/10 px-2 py-1.5 text-xs text-rose-300 transition hover:border-rose-400 hover:bg-rose-500/20 hover:text-rose-200"
+          >
+            <Flame className="h-3.5 w-3.5 text-rose-400" />
+            <span className="hidden sm:inline">WA Rage</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setShowGuide((v) => !v)}
             title="Feature guide"
             className="inline-flex items-center gap-1 rounded-md border border-[#222d42] bg-[#161d2d] px-2 py-1.5 text-xs text-slate-300 transition hover:border-blue-500/60 hover:text-white"
@@ -177,6 +190,8 @@ export const TopBar: React.FC<TopBarProps> = ({
           </button>
         </div>
       </div>
+
+      <WrongAnswerRageModal open={showRage} onClose={() => setShowRage(false)} />
 
       {showGuide && (
         <div className="border-t border-[#222d42] bg-[#0e1422]">
