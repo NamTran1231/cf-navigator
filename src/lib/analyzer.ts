@@ -327,9 +327,11 @@ export function pickRecommendedProblem(
       score += matchingTags.length * 22;
     }
 
-    // Slight bonus for rating near center of sweet spot
-    const mid = (minR + maxR) / 2;
-    score -= Math.abs(p.rating - mid) * 0.05;
+    // Only gently favor center in sweet_spot mode; never bias custom/roadmap toward the midpoint
+    if (filter.mode === 'sweet_spot') {
+      const mid = (minR + maxR) / 2;
+      score -= Math.abs(p.rating - mid) * 0.02;
+    }
 
     // Add controlled randomness so rerolling feels fresh while staying high quality
     score += Math.random() * 24;
@@ -339,9 +341,26 @@ export function pickRecommendedProblem(
 
   if (candidates.length === 0) return null;
 
-  candidates.sort((a, b) => b.score - a.score);
-  const topPool = candidates.slice(0, Math.min(8, candidates.length));
-  const chosen = topPool[Math.floor(Math.random() * topPool.length)];
+  let chosen: { problem: CFProblem; score: number; key: string };
+
+  if (filter.mode === 'custom') {
+    // Group by rating bucket so every rating in [minR, maxR] has an equal chance
+    const byRating = new Map<number, Array<{ problem: CFProblem; score: number; key: string }>>();
+    for (const c of candidates) {
+      const r = c.problem.rating!;
+      if (!byRating.has(r)) byRating.set(r, []);
+      byRating.get(r)!.push(c);
+    }
+    const availableRatings = Array.from(byRating.keys());
+    const pickedRating =
+      availableRatings[Math.floor(Math.random() * availableRatings.length)];
+    const bucket = byRating.get(pickedRating)!;
+    chosen = bucket[Math.floor(Math.random() * bucket.length)];
+  } else {
+    candidates.sort((a, b) => b.score - a.score);
+    const topPool = candidates.slice(0, Math.min(20, candidates.length));
+    chosen = topPool[Math.floor(Math.random() * topPool.length)];
+  }
 
   const reasons: string[] = [];
   if (filter.mode === 'sweet_spot') {
