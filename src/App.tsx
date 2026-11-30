@@ -63,7 +63,7 @@ export function App() {
   const [startTimes, setStartTimes] = useState<ProblemStartMap>(() => loadProblemStartTimes());
 
   const syncHandle = useCallback(
-    async (rawHandle: string, forceProblemsetRefresh = false) => {
+    async (rawHandle: string, forceProblemsetRefresh = false, preserveFilter = false) => {
       const target = rawHandle.trim();
       if (!target) return;
 
@@ -91,19 +91,21 @@ export function App() {
         localStorage.setItem(SAVED_HANDLE_KEY, user.handle);
 
         const base = Math.floor(result.effectiveRating / 100) * 100;
-        const initialFilter: RecommendationFilter = {
-          mode: 'sweet_spot',
-          sweetSpotAnchor: result.isUnrated ? 'hybrid' : 'contest',
-          minRating: Math.max(800, base),
-          maxRating: Math.min(3500, base + 200),
-          selectedTag: '',
-          roadmapNodeId: result.activeRoadmapNode.node.id,
-        };
+        const nextFilter: RecommendationFilter = preserveFilter
+          ? filter
+          : {
+              mode: 'sweet_spot',
+              sweetSpotAnchor: result.isUnrated ? 'hybrid' : 'contest',
+              minRating: Math.max(800, base),
+              maxRating: Math.min(3500, base + 200),
+              selectedTag: '',
+              roadmapNodeId: result.activeRoadmapNode.node.id,
+            };
         const freshSkipped = new Set<string>();
-        setFilter(initialFilter);
+        setFilter(nextFilter);
         setSkippedKeys(freshSkipped);
         setRecommendation(
-          pickRecommendedProblem(result, problems, initialFilter, freshSkipped)
+          pickRecommendedProblem(result, problems, nextFilter, freshSkipped)
         );
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to sync Codeforces profile.');
@@ -112,7 +114,7 @@ export function App() {
         setLoadingStage('');
       }
     },
-    [problemset]
+    [problemset, filter]
   );
 
   useEffect(() => {
@@ -196,8 +198,10 @@ export function App() {
       <TopBar
         handleInput={handleInput}
         onHandleInputChange={setHandleInput}
-        onSync={(h) => syncHandle(h)}
-        onRefresh={() => activeHandle && syncHandle(activeHandle, false)}
+        onSync={(h) =>
+          syncHandle(h, false, activeHandle !== null && h.toLowerCase() === activeHandle.toLowerCase())
+        }
+        onRefresh={() => activeHandle && syncHandle(activeHandle, false, true)}
         isLoading={isLoading}
         activeHandle={activeHandle}
         timerSignal={timerSignal}
