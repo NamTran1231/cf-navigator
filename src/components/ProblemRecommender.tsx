@@ -102,6 +102,48 @@ export const ProblemRecommender: React.FC<ProblemRecommenderProps> = ({
           </div>
 
           <div className="p-5">
+            {/* Sweet Spot Anchor Toggle (Contest vs Hybrid) */}
+            {filter.mode === 'sweet_spot' && (
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#222d42] bg-[#0b0f17] px-3 py-2 text-xs">
+                <div className="flex items-center gap-2 text-slate-400">
+                  <span>Level Anchor:</span>
+                  <div className="inline-flex rounded border border-[#2a3752] bg-[#111622] p-0.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onFilterChange({ ...filter, sweetSpotAnchor: 'contest' })
+                      }
+                      className={`rounded px-2 py-0.5 font-mono text-[11px] transition ${
+                        filter.sweetSpotAnchor === 'contest'
+                          ? 'bg-blue-600 font-semibold text-white'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      Contest ({Math.floor(analysis.effectiveRating / 100) * 100})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onFilterChange({ ...filter, sweetSpotAnchor: 'hybrid' })
+                      }
+                      className={`rounded px-2 py-0.5 font-mono text-[11px] transition ${
+                        filter.sweetSpotAnchor === 'hybrid'
+                          ? 'bg-blue-600 font-semibold text-white'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      Hybrid ({analysis.hybridRating})
+                    </button>
+                  </div>
+                </div>
+                <span className="font-mono text-[10px] text-slate-500">
+                  {filter.sweetSpotAnchor === 'hybrid'
+                    ? analysis.hybridSummary
+                    : 'Anchored strictly to official CF rating'}
+                </span>
+              </div>
+            )}
+
             {/* Custom Filter Strip */}
             {filter.mode === 'custom' && (
               <div className="mb-4 flex flex-wrap items-center gap-3 rounded-md border border-[#222d42] bg-[#0b0f17] px-3 py-2.5 text-xs">

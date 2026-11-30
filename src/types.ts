@@ -83,6 +83,9 @@ export interface RoadmapNodeProgress {
 export interface UserProfileAnalysis {
   user: CFUser;
   effectiveRating: number;
+  practiceRating: number;
+  hybridRating: number;
+  hybridSummary: string;
   isUnrated: boolean;
   totalSolved: number;
   totalSubmissions: number;
@@ -102,9 +105,11 @@ export interface UserProfileAnalysis {
 }
 
 export type PickerMode = 'sweet_spot' | 'roadmap' | 'custom';
+export type SweetSpotAnchor = 'contest' | 'hybrid';
 
 export interface RecommendationFilter {
   mode: PickerMode;
+  sweetSpotAnchor: SweetSpotAnchor;
   minRating: number;
   maxRating: number;
   selectedTag: string; // '' means auto/any

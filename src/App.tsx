@@ -46,6 +46,7 @@ export function App() {
 
   const [filter, setFilter] = useState<RecommendationFilter>({
     mode: 'sweet_spot',
+    sweetSpotAnchor: 'contest',
     minRating: 800,
     maxRating: 1000,
     selectedTag: '',
@@ -85,6 +86,7 @@ export function App() {
         const base = Math.floor(result.effectiveRating / 100) * 100;
         const initialFilter: RecommendationFilter = {
           mode: 'sweet_spot',
+          sweetSpotAnchor: result.isUnrated ? 'hybrid' : 'contest',
           minRating: Math.max(800, base),
           maxRating: Math.min(3500, base + 200),
           selectedTag: '',
@@ -157,6 +159,7 @@ export function App() {
     const base = analysis ? Math.floor(analysis.effectiveRating / 100) * 100 : 800;
     const nextFilter: RecommendationFilter = {
       mode: 'custom',
+      sweetSpotAnchor: filter.sweetSpotAnchor,
       minRating: Math.max(800, base),
       maxRating: Math.min(3500, base + 200),
       selectedTag: tag,

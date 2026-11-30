@@ -92,13 +92,130 @@ export function analyzeProfile(
     }
   }
 
-  // Rating distribution (800 to 3500)
+  // Rating distribution (800 to 3500) + multi-factor struggle/recency/breadth tracking for Hybrid Rating
   const ratingDistribution: Record<number, number> = {};
+  const problemStats = new Map<
+    string,
+    {
+      rating: number;
+      tags: string[];
+      solved: boolean;
+      firstAttemptTime: number;
+      firstAcTime: number | null;
+      wrongBeforeAc: number;
+      totalWrong: number;
+    }
+  >();
+
+  // Process submissions oldest -> newest to accurately measure struggle before first AC
+  const chronoSubs = [...submissions].sort(
+    (a, b) => a.creationTimeSeconds - b.creationTimeSeconds
+  );
+
+  for (const sub of chronoSubs) {
+    if (!sub.problem.rating) continue;
+    const verdict = sub.verdict || 'UNKNOWN';
+    if (verdict === 'TESTING' || verdict === 'COMPILATION_ERROR') continue;
+
+    const key = getProblemKey(sub.problem);
+    const bucket = Math.min(3500, Math.max(800, sub.problem.rating));
+    let st = problemStats.get(key);
+    if (!st) {
+      st = {
+        rating: bucket,
+        tags: sub.problem.tags || [],
+        solved: false,
+        firstAttemptTime: sub.creationTimeSeconds,
+        firstAcTime: null,
+        wrongBeforeAc: 0,
+        totalWrong: 0,
+      };
+      problemStats.set(key, st);
+    }
+
+    if (verdict === 'OK') {
+      if (!st.solved) {
+        st.solved = true;
+        st.firstAcTime = sub.creationTimeSeconds;
+      }
+    } else {
+      st.totalWrong += 1;
+      if (!st.solved) {
+        st.wrongBeforeAc += 1;
+      }
+    }
+  }
+
   for (const prob of solvedMap.values()) {
     if (!prob.rating) continue;
     const bucket = Math.min(3500, Math.max(800, prob.rating));
     ratingDistribution[bucket] = (ratingDistribution[bucket] || 0) + 1;
   }
+
+  // Multi-factor Guarded Practice Rating:
+  // Steps up +100 at a time only when ALL hold for problems rated >= tier:
+  // 1. Volume: >= 10 distinct solved problems
+  // 2. Low Struggle: <= 2.5 avg wrong tries before AC AND >= 45% problem completion rate (not abandoning most)
+  // 3. Topic Breadth: >= 3 distinct core tags solved
+  // 4. Recency: >= 3 solves within last 90 days (if user has any activity in last 90 days)
+  const ninetyDaysAgo = Math.floor(Date.now() / 1000) - 90 * 86400;
+  const hasRecentActivity = chronoSubs.some((s) => s.creationTimeSeconds >= ninetyDaysAgo);
+
+  let practiceRating = 800;
+  let hybridSummary = 'Baseline 800 (building volume & consistency)';
+
+  for (let tier = 900; tier <= 3300; tier += 100) {
+    let solvedCount = 0;
+    let attemptedCount = 0;
+    let totalWrongBeforeAc = 0;
+    let recentSolved = 0;
+    let quickSolved = 0; // Solved within 60 min of first submission (or 1st try)
+    const distinctTags = new Set<string>();
+
+    for (const st of problemStats.values()) {
+      if (st.rating < tier) continue;
+      attemptedCount += 1;
+      if (st.solved) {
+        solvedCount += 1;
+        totalWrongBeforeAc += st.wrongBeforeAc;
+        if (st.firstAcTime && st.firstAcTime >= ninetyDaysAgo) {
+          recentSolved += 1;
+        }
+        const elapsedSec =
+          st.firstAcTime !== null ? Math.max(0, st.firstAcTime - st.firstAttemptTime) : 0;
+        if (st.wrongBeforeAc === 0 || elapsedSec <= 3600) {
+          quickSolved += 1;
+        }
+        for (const tag of st.tags) {
+          if (CORE_TAGS.includes(tag)) distinctTags.add(tag);
+        }
+      }
+    }
+
+    const avgWrong = solvedCount > 0 ? totalWrongBeforeAc / solvedCount : 99;
+    const completionRate = attemptedCount > 0 ? solvedCount / attemptedCount : 0;
+    const smoothRate = solvedCount > 0 ? quickSolved / solvedCount : 0;
+    const recencyOk = !hasRecentActivity || recentSolved >= 3;
+
+    if (
+      solvedCount >= 10 &&
+      avgWrong <= 2.5 &&
+      completionRate >= 0.45 &&
+      smoothRate >= 0.5 &&
+      distinctTags.size >= 3 &&
+      recencyOk
+    ) {
+      practiceRating = tier;
+      hybridSummary = `${solvedCount} solves · ${(avgWrong + 1).toFixed(1)} tries/AC · ${Math.round(completionRate * 100)}% finish · ${distinctTags.size} tags`;
+    } else {
+      break;
+    }
+  }
+
+  const contestBase = Math.floor(effectiveRating / 100) * 100;
+  const hybridRating = isUnrated
+    ? practiceRating
+    : Math.max(contestBase, Math.min(practiceRating, contestBase + 200));
 
   // Upsolve Queue (attempted, never solved, prefer rated & recent)
   const upsolveQueue: UpsolveItem[] = [];
@@ -255,6 +372,9 @@ export function analyzeProfile(
   return {
     user,
     effectiveRating,
+    practiceRating,
+    hybridRating,
+    hybridSummary,
     isUnrated,
     totalSolved: solvedMap.size,
     totalSubmissions: submissions.length,
@@ -289,7 +409,11 @@ export function pickRecommendedProblem(
     : analysis.activeRoadmapNode;
 
   if (filter.mode === 'sweet_spot') {
-    const base = Math.floor(analysis.effectiveRating / 100) * 100;
+    const anchor =
+      filter.sweetSpotAnchor === 'hybrid'
+        ? analysis.hybridRating
+        : analysis.effectiveRating;
+    const base = Math.floor(anchor / 100) * 100;
     minR = Math.max(800, base);
     maxR = Math.min(3500, base + 200);
     targetTags = analysis.weakTags.slice(0, 4).map((t) => t.tag);
@@ -364,7 +488,11 @@ export function pickRecommendedProblem(
 
   const reasons: string[] = [];
   if (filter.mode === 'sweet_spot') {
-    reasons.push(`In your ${minR}–${maxR} rating sweet spot`);
+    const anchorLabel =
+      filter.sweetSpotAnchor === 'hybrid'
+        ? `Hybrid anchor · Practice *${analysis.practiceRating}`
+        : 'Contest rating anchor';
+    reasons.push(`In your ${minR}–${maxR} sweet spot (${anchorLabel})`);
     const hitWeak = chosen.problem.tags.find((t) => weakTagMap.has(t));
     if (hitWeak) {
       const stat = weakTagMap.get(hitWeak)!;
