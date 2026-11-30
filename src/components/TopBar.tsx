@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import {
+  HelpCircle,
   Pause,
   Play,
   RefreshCw,
   RotateCcw,
   Search,
   Timer,
+  X,
 } from 'lucide-react';
 
 interface TopBarProps {
@@ -31,6 +33,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 }) => {
   const [secondsLeft, setSecondsLeft] = useState(DEFAULT_SECONDS);
   const [running, setRunning] = useState(false);
+  const [showGuide, setShowGuide] = useState(false);
 
   useEffect(() => {
     if (timerSignal > 0) {
@@ -120,48 +123,105 @@ export const TopBar: React.FC<TopBarProps> = ({
           )}
         </form>
 
-        {/* Contest-Style Countdown Timer */}
-        <div className="flex items-center gap-1.5 rounded-md border border-[#222d42] bg-[#161d2d] px-2.5 py-1">
-          <Timer
-            className={`h-3.5 w-3.5 ${
-              isDone
-                ? 'text-rose-400'
-                : isLow
-                  ? 'text-amber-400'
-                  : running
-                    ? 'text-emerald-400'
-                    : 'text-blue-400'
-            }`}
-          />
-          <span
-            className={`font-mono text-xs font-semibold tabular-nums ${
-              isDone ? 'text-rose-400' : isLow ? 'text-amber-300' : 'text-slate-100'
-            }`}
-            title="45-minute problem thinking timer"
-          >
-            {mins}:{secs}
-          </span>
+        {/* Contest-Style Countdown Timer + Quick Guide */}
+        <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 rounded-md border border-[#222d42] bg-[#161d2d] px-2.5 py-1">
+            <Timer
+              className={`h-3.5 w-3.5 ${
+                isDone
+                  ? 'text-rose-400'
+                  : isLow
+                    ? 'text-amber-400'
+                    : running
+                      ? 'text-emerald-400'
+                      : 'text-blue-400'
+              }`}
+            />
+            <span
+              className={`font-mono text-xs font-semibold tabular-nums ${
+                isDone ? 'text-rose-400' : isLow ? 'text-amber-300' : 'text-slate-100'
+              }`}
+              title="45-minute problem thinking timer"
+            >
+              {mins}:{secs}
+            </span>
+            <button
+              type="button"
+              onClick={() => setRunning((r) => !r)}
+              className="ml-1 rounded p-1 text-slate-300 transition hover:bg-[#222d42] hover:text-white"
+              title={running ? 'Pause timer' : 'Start 45m timer'}
+            >
+              {running ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setRunning(false);
+                setSecondsLeft(DEFAULT_SECONDS);
+              }}
+              className="rounded p-1 text-slate-400 transition hover:bg-[#222d42] hover:text-white"
+              title="Reset to 45:00"
+            >
+              <RotateCcw className="h-3 w-3" />
+            </button>
+          </div>
+
           <button
             type="button"
-            onClick={() => setRunning((r) => !r)}
-            className="ml-1 rounded p-1 text-slate-300 transition hover:bg-[#222d42] hover:text-white"
-            title={running ? 'Pause timer' : 'Start 45m timer'}
+            onClick={() => setShowGuide((v) => !v)}
+            title="Feature guide"
+            className="inline-flex items-center gap-1 rounded-md border border-[#222d42] bg-[#161d2d] px-2 py-1.5 text-xs text-slate-300 transition hover:border-blue-500/60 hover:text-white"
           >
-            {running ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setRunning(false);
-              setSecondsLeft(DEFAULT_SECONDS);
-            }}
-            className="rounded p-1 text-slate-400 transition hover:bg-[#222d42] hover:text-white"
-            title="Reset to 45:00"
-          >
-            <RotateCcw className="h-3 w-3" />
+            <HelpCircle className="h-3.5 w-3.5 text-blue-400" />
+            <span className="hidden sm:inline">Guide</span>
           </button>
         </div>
       </div>
+
+      {showGuide && (
+        <div className="border-t border-[#222d42] bg-[#0e1422]">
+          <div className="mx-auto max-w-7xl px-4 py-4 sm:px-6">
+            <div className="flex items-center justify-between">
+              <span className="font-mono text-xs font-semibold text-blue-400">
+                → How CF Navigator Works
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowGuide(false)}
+                className="rounded p-1 text-slate-400 hover:bg-[#1b2436] hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            <div className="mt-3 grid grid-cols-1 gap-3 text-xs text-slate-300 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="rounded-md border border-[#222d42] bg-[#111622] p-3">
+                <p className="font-semibold text-slate-100">Sweet Spot (Contest / Hybrid)</p>
+                <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+                  Picks problems up to +200 above your level, weighted toward weak tags. Hybrid steps up automatically after clean, consistent solves.
+                </p>
+              </div>
+              <div className="rounded-md border border-[#222d42] bg-[#111622] p-3">
+                <p className="font-semibold text-slate-100">Upsolve Queue</p>
+                <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+                  Lists problems you attempted without getting Accepted so you can revisit editorials and lock in the concepts.
+                </p>
+              </div>
+              <div className="rounded-md border border-[#222d42] bg-[#111622] p-3">
+                <p className="font-semibold text-slate-100">Skill-Tree Roadmap</p>
+                <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+                  6 stages (800 → 2200+) synced to your real solves, each with curated guides and a live practice ladder.
+                </p>
+              </div>
+              <div className="rounded-md border border-[#222d42] bg-[#111622] p-3">
+                <p className="font-semibold text-slate-100">Weak Tags & 45m Timer</p>
+                <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+                  Spots topics with low volume or accuracy to drill next, paired with a 45-minute thinking timer before checking hints.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </header>
   );
 };

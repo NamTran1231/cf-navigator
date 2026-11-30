@@ -102,6 +102,15 @@ export const ProblemRecommender: React.FC<ProblemRecommenderProps> = ({
           </div>
 
           <div className="p-5">
+            {/* Concise Mode Description */}
+            <p className="mb-3 text-xs text-slate-400">
+              {filter.mode === 'sweet_spot'
+                ? 'Picks an unsolved problem from your level up to +200, prioritizing your weakest tags.'
+                : filter.mode === 'roadmap'
+                  ? 'Picks an unsolved problem tailored to your selected roadmap node’s rating and skills.'
+                  : 'Picks a uniformly random unsolved problem across every rating tier in your custom range.'}
+            </p>
+
             {/* Sweet Spot Anchor Toggle (Contest vs Hybrid) */}
             {filter.mode === 'sweet_spot' && (
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#222d42] bg-[#0b0f17] px-3 py-2 text-xs">
@@ -376,7 +385,11 @@ export const ProblemRecommender: React.FC<ProblemRecommenderProps> = ({
           </span>
         </div>
 
-        <div className="flex-1 divide-y divide-[#1d2638] overflow-y-auto p-3" style={{ maxHeight: 370 }}>
+        <div className="border-b border-[#1d2638] px-4 py-2 text-[11px] text-slate-400">
+          Attempted problems without an Accepted verdict yet—upsolving these gives the fastest improvement.
+        </div>
+
+        <div className="flex-1 divide-y divide-[#1d2638] overflow-y-auto p-3" style={{ maxHeight: 340 }}>
           {analysis.upsolveQueue.length === 0 ? (
             <div className="py-16 text-center text-xs text-slate-500">
               No unfinished attempts — clean queue!

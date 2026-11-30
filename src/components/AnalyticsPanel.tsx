@@ -47,6 +47,9 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
         </div>
 
         <div className="p-5">
+          <p className="mb-4 text-xs text-slate-400">
+            Your accepted problems grouped by official Codeforces rank colors—amber outlines highlight your current sweet spot.
+          </p>
           <div className="flex h-48 items-end gap-1 overflow-x-auto pb-1 sm:gap-1.5">
             {chartBuckets.map((rating, idx) => {
               const count = counts[idx];
@@ -125,6 +128,10 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
             → Weak Tags & Focus
           </span>
           <span className="font-mono text-[10px] text-slate-500">Click to drill</span>
+        </div>
+
+        <div className="border-b border-[#1d2638] px-4 py-2 text-[11px] text-slate-400">
+          Core topics where you have fewer solves, lower AC rate, or a rating gap—click Practice to drill one.
         </div>
 
         <div className="divide-y divide-[#1d2638] p-3">

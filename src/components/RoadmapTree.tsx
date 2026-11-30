@@ -112,6 +112,10 @@ export const RoadmapTree: React.FC<RoadmapTreeProps> = ({
         </div>
       </div>
 
+      <div className="border-b border-[#1d2638] px-5 py-2.5 text-xs text-slate-400">
+        Tracks your real Codeforces solves across 6 stages (50 AC to master each node; 25% unlocks the next). Click any node to view its practice ladder and study guides.
+      </div>
+
       <div className="grid grid-cols-1 gap-5 p-5 lg:grid-cols-12">
         {/* Visual Stages Progression */}
         <div className="space-y-3 lg:col-span-7">
