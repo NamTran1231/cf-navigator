@@ -156,9 +156,9 @@ export const ProblemRecommender: React.FC<ProblemRecommenderProps> = ({
                   {filter.sweetSpotAnchor === 'hybrid' ? (
                     <>
                       <strong className="text-slate-300">How Hybrid works:</strong> Steps up +100
-                      only when you prove comfort at a tier (≥10 solves, ≤2.5 avg wrong tries, ≥45%
-                      finish rate, ≥50% solved cleanly within 60m, ≥3 core tags, recent solves;
-                      capped at +200 above contest rating).
+                      (up to +400 above contest rating) when you pass volume (1.5× for Virtual/Contest
+                      AC), low struggle, breadth, and recency checks. Steps back -100 for recovery if
+                      struggling or rusty.
                     </>
                   ) : (
                     <>
@@ -168,6 +168,57 @@ export const ProblemRecommender: React.FC<ProblemRecommenderProps> = ({
                     </>
                   )}
                 </p>
+
+                {/* Live Next-Tier Checklist for Hybrid */}
+                {filter.mode === 'sweet_spot' &&
+                  filter.sweetSpotAnchor === 'hybrid' &&
+                  analysis.hybridNextCheck && (
+                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-[#1b2436] pt-2.5 font-mono text-[10px]">
+                      <span className="text-slate-400">
+                        Next *{analysis.hybridNextCheck.targetTier}:
+                      </span>
+                      {(
+                        [
+                          {
+                            ok: analysis.hybridNextCheck.solvesOk,
+                            label: `Solves ${analysis.hybridNextCheck.weightedSolves}/${analysis.hybridNextCheck.requiredSolves}`,
+                          },
+                          {
+                            ok: analysis.hybridNextCheck.tagsOk,
+                            label: `Tags ${analysis.hybridNextCheck.tagsCount}/${analysis.hybridNextCheck.requiredTags}`,
+                          },
+                          {
+                            ok: analysis.hybridNextCheck.retriesOk,
+                            label: `Wrong ${analysis.hybridNextCheck.avgWrong}≤2.5`,
+                          },
+                          {
+                            ok: analysis.hybridNextCheck.finishOk,
+                            label: `Finish ${analysis.hybridNextCheck.completionRate}%≥45%`,
+                          },
+                          {
+                            ok: analysis.hybridNextCheck.smoothOk,
+                            label: `Smooth ${analysis.hybridNextCheck.smoothRate}%≥50%`,
+                          },
+                          {
+                            ok: analysis.hybridNextCheck.recencyOk,
+                            label: `Recent ${analysis.hybridNextCheck.recentSolves}/3`,
+                          },
+                        ] as const
+                      ).map((pill) => (
+                        <span
+                          key={pill.label}
+                          className={`rounded border px-1.5 py-0.5 ${
+                            pill.ok
+                              ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300'
+                              : 'border-[#2a3752] bg-[#111622] text-slate-400'
+                          }`}
+                        >
+                          {pill.ok ? '✓ ' : ''}
+                          {pill.label}
+                        </span>
+                      ))}
+                    </div>
+                  )}
               </div>
             )}
 

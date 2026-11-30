@@ -28,6 +28,9 @@ export interface CFSubmission {
   problem: CFProblem;
   verdict?: string;
   programmingLanguage?: string;
+  author?: {
+    participantType?: string;
+  };
 }
 
 export interface TagStat {
@@ -80,12 +83,32 @@ export interface RoadmapNodeProgress {
   recentSolved: CFProblem[];
 }
 
+export interface HybridTierCheck {
+  targetTier: number;
+  weightedSolves: number;
+  requiredSolves: number;
+  tagsCount: number;
+  requiredTags: number;
+  avgWrong: number;
+  completionRate: number; // 0..100
+  smoothRate: number; // 0..100
+  recentSolves: number;
+  recencyOk: boolean;
+  solvesOk: boolean;
+  tagsOk: boolean;
+  retriesOk: boolean;
+  finishOk: boolean;
+  smoothOk: boolean;
+  isRecoveryDrop: boolean;
+}
+
 export interface UserProfileAnalysis {
   user: CFUser;
   effectiveRating: number;
   practiceRating: number;
   hybridRating: number;
   hybridSummary: string;
+  hybridNextCheck: HybridTierCheck | null;
   isUnrated: boolean;
   totalSolved: number;
   totalSubmissions: number;

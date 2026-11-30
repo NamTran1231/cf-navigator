@@ -3,6 +3,7 @@ import {
   CFProblem,
   CFSubmission,
   CFUser,
+  HybridTierCheck,
   RecommendationFilter,
   RecommendationResult,
   RoadmapNodeProgress,
@@ -92,7 +93,7 @@ export function analyzeProfile(
     }
   }
 
-  // Rating distribution (800 to 3500) + multi-factor struggle/recency/breadth tracking for Hybrid Rating
+  // Rating distribution (800 to 3500) + multi-factor struggle/recency/breadth/virtual tracking for Hybrid Rating
   const ratingDistribution: Record<number, number> = {};
   const problemStats = new Map<
     string,
@@ -100,6 +101,7 @@ export function analyzeProfile(
       rating: number;
       tags: string[];
       solved: boolean;
+      isTimedAc: boolean;
       firstAttemptTime: number;
       firstAcTime: number | null;
       wrongBeforeAc: number;
@@ -125,6 +127,7 @@ export function analyzeProfile(
         rating: bucket,
         tags: sub.problem.tags || [],
         solved: false,
+        isTimedAc: false,
         firstAttemptTime: sub.creationTimeSeconds,
         firstAcTime: null,
         wrongBeforeAc: 0,
@@ -134,6 +137,10 @@ export function analyzeProfile(
     }
 
     if (verdict === 'OK') {
+      const pType = sub.author?.participantType;
+      if (pType === 'CONTESTANT' || pType === 'VIRTUAL') {
+        st.isTimedAc = true;
+      }
       if (!st.solved) {
         st.solved = true;
         st.firstAcTime = sub.creationTimeSeconds;
@@ -152,24 +159,17 @@ export function analyzeProfile(
     ratingDistribution[bucket] = (ratingDistribution[bucket] || 0) + 1;
   }
 
-  // Multi-factor Guarded Practice Rating:
-  // Steps up +100 at a time only when ALL hold for problems rated >= tier:
-  // 1. Volume: >= 10 distinct solved problems
-  // 2. Low Struggle: <= 2.5 avg wrong tries before AC AND >= 45% problem completion rate (not abandoning most)
-  // 3. Topic Breadth: >= 3 distinct core tags solved
-  // 4. Recency: >= 3 solves within last 90 days (if user has any activity in last 90 days)
+  const contestBase = Math.floor(effectiveRating / 100) * 100;
   const ninetyDaysAgo = Math.floor(Date.now() / 1000) - 90 * 86400;
   const hasRecentActivity = chronoSubs.some((s) => s.creationTimeSeconds >= ninetyDaysAgo);
 
-  let practiceRating = 800;
-  let hybridSummary = 'Baseline 800 (building volume & consistency)';
-
-  for (let tier = 900; tier <= 3300; tier += 100) {
+  const evalTier = (tier: number, strict: boolean) => {
     let solvedCount = 0;
+    let weightedSolves = 0;
     let attemptedCount = 0;
     let totalWrongBeforeAc = 0;
     let recentSolved = 0;
-    let quickSolved = 0; // Solved within 60 min of first submission (or 1st try)
+    let quickSolved = 0;
     const distinctTags = new Set<string>();
 
     for (const st of problemStats.values()) {
@@ -177,6 +177,7 @@ export function analyzeProfile(
       attemptedCount += 1;
       if (st.solved) {
         solvedCount += 1;
+        weightedSolves += st.isTimedAc ? 1.5 : 1.0;
         totalWrongBeforeAc += st.wrongBeforeAc;
         if (st.firstAcTime && st.firstAcTime >= ninetyDaysAgo) {
           recentSolved += 1;
@@ -192,30 +193,104 @@ export function analyzeProfile(
       }
     }
 
-    const avgWrong = solvedCount > 0 ? totalWrongBeforeAc / solvedCount : 99;
+    const requiredSolves = strict ? 15 : 10;
+    const requiredTags = strict ? 4 : 3;
+    const avgWrong = solvedCount > 0 ? totalWrongBeforeAc / solvedCount : 0;
     const completionRate = attemptedCount > 0 ? solvedCount / attemptedCount : 0;
     const smoothRate = solvedCount > 0 ? quickSolved / solvedCount : 0;
+
+    const solvesOk = weightedSolves >= requiredSolves;
+    const tagsOk = distinctTags.size >= requiredTags;
+    const retriesOk = solvedCount > 0 && avgWrong <= 2.5;
+    const finishOk = completionRate >= 0.45;
+    const smoothOk = smoothRate >= 0.5;
     const recencyOk = !hasRecentActivity || recentSolved >= 3;
 
-    if (
-      solvedCount >= 10 &&
-      avgWrong <= 2.5 &&
-      completionRate >= 0.45 &&
-      smoothRate >= 0.5 &&
-      distinctTags.size >= 3 &&
-      recencyOk
-    ) {
+    return {
+      passed: solvesOk && tagsOk && retriesOk && finishOk && smoothOk && recencyOk,
+      solvedCount,
+      weightedSolves: Math.round(weightedSolves * 10) / 10,
+      requiredSolves,
+      tagsCount: distinctTags.size,
+      requiredTags,
+      avgWrong: Math.round(avgWrong * 10) / 10,
+      completionRate: Math.round(completionRate * 100),
+      smoothRate: Math.round(smoothRate * 100),
+      recentSolves: recentSolved,
+      attemptedCount,
+      solvesOk,
+      tagsOk,
+      retriesOk,
+      finishOk,
+      smoothOk,
+      recencyOk,
+    };
+  };
+
+  let practiceRating = 800;
+  let hybridSummary = 'Baseline 800 (building volume & consistency)';
+  let hybridNextCheck: HybridTierCheck | null = null;
+  const maxAllowedTier = isUnrated ? 3300 : Math.min(3300, contestBase + 400);
+
+  for (let tier = 900; tier <= maxAllowedTier; tier += 100) {
+    const strict = !isUnrated && tier > contestBase + 200;
+    const ev = evalTier(tier, strict);
+
+    if (ev.passed) {
       practiceRating = tier;
-      hybridSummary = `${solvedCount} solves · ${(avgWrong + 1).toFixed(1)} tries/AC · ${Math.round(completionRate * 100)}% finish · ${distinctTags.size} tags`;
+      hybridSummary = `${ev.weightedSolves}w solves · ${(ev.avgWrong + 1).toFixed(1)} tries/AC · ${ev.completionRate}% finish · ${ev.tagsCount} tags`;
     } else {
+      hybridNextCheck = {
+        targetTier: tier,
+        weightedSolves: ev.weightedSolves,
+        requiredSolves: ev.requiredSolves,
+        tagsCount: ev.tagsCount,
+        requiredTags: ev.requiredTags,
+        avgWrong: ev.avgWrong,
+        completionRate: ev.completionRate,
+        smoothRate: ev.smoothRate,
+        recentSolves: ev.recentSolves,
+        recencyOk: ev.recencyOk,
+        solvesOk: ev.solvesOk,
+        tagsOk: ev.tagsOk,
+        retriesOk: ev.retriesOk,
+        finishOk: ev.finishOk,
+        smoothOk: ev.smoothOk,
+        isRecoveryDrop: false,
+      };
       break;
     }
   }
 
-  const contestBase = Math.floor(effectiveRating / 100) * 100;
-  const hybridRating = isUnrated
-    ? practiceRating
-    : Math.max(contestBase, Math.min(practiceRating, contestBase + 200));
+  let hybridRating = practiceRating;
+  let isRecoveryDrop = false;
+
+  if (!isUnrated) {
+    if (practiceRating >= contestBase) {
+      hybridRating = Math.min(practiceRating, contestBase + 400);
+    } else {
+      // Check if user is actively struggling or rusty at contestBase -> gentle -100 recovery drop
+      const atContest = evalTier(contestBase, false);
+      const struggling =
+        atContest.attemptedCount >= 5 &&
+        (atContest.completionRate < 35 || atContest.avgWrong > 3.0);
+      const rusty = hasRecentActivity && atContest.recentSolves === 0;
+
+      if (contestBase > 800 && (struggling || rusty)) {
+        hybridRating = Math.max(800, contestBase - 100);
+        isRecoveryDrop = true;
+        hybridSummary = struggling
+          ? `Recovery -100 (${atContest.completionRate}% finish at *${contestBase})`
+          : `Recovery -100 (no recent *${contestBase}+ solves in 90d)`;
+      } else {
+        hybridRating = contestBase;
+      }
+    }
+  }
+
+  if (hybridNextCheck) {
+    hybridNextCheck.isRecoveryDrop = isRecoveryDrop;
+  }
 
   // Upsolve Queue (attempted, never solved, prefer rated & recent)
   const upsolveQueue: UpsolveItem[] = [];
@@ -375,6 +450,7 @@ export function analyzeProfile(
     practiceRating,
     hybridRating,
     hybridSummary,
+    hybridNextCheck,
     isUnrated,
     totalSolved: solvedMap.size,
     totalSubmissions: submissions.length,
