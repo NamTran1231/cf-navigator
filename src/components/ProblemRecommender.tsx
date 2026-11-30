@@ -113,43 +113,61 @@ export const ProblemRecommender: React.FC<ProblemRecommenderProps> = ({
 
             {/* Sweet Spot Anchor Toggle (Contest vs Hybrid) */}
             {filter.mode === 'sweet_spot' && (
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#222d42] bg-[#0b0f17] px-3 py-2 text-xs">
-                <div className="flex items-center gap-2 text-slate-400">
-                  <span>Level Anchor:</span>
-                  <div className="inline-flex rounded border border-[#2a3752] bg-[#111622] p-0.5">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onFilterChange({ ...filter, sweetSpotAnchor: 'contest' })
-                      }
-                      className={`rounded px-2 py-0.5 font-mono text-[11px] transition ${
-                        filter.sweetSpotAnchor === 'contest'
-                          ? 'bg-blue-600 font-semibold text-white'
-                          : 'text-slate-400 hover:text-slate-200'
-                      }`}
-                    >
-                      Contest ({Math.floor(analysis.effectiveRating / 100) * 100})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onFilterChange({ ...filter, sweetSpotAnchor: 'hybrid' })
-                      }
-                      className={`rounded px-2 py-0.5 font-mono text-[11px] transition ${
-                        filter.sweetSpotAnchor === 'hybrid'
-                          ? 'bg-blue-600 font-semibold text-white'
-                          : 'text-slate-400 hover:text-slate-200'
-                      }`}
-                    >
-                      Hybrid ({analysis.hybridRating})
-                    </button>
+              <div className="mb-4 rounded-md border border-[#222d42] bg-[#0b0f17] px-3 py-2.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-slate-400">
+                    <span>Level Anchor:</span>
+                    <div className="inline-flex rounded border border-[#2a3752] bg-[#111622] p-0.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onFilterChange({ ...filter, sweetSpotAnchor: 'contest' })
+                        }
+                        className={`rounded px-2 py-0.5 font-mono text-[11px] transition ${
+                          filter.sweetSpotAnchor === 'contest'
+                            ? 'bg-blue-600 font-semibold text-white'
+                            : 'text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        Contest ({Math.floor(analysis.effectiveRating / 100) * 100})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onFilterChange({ ...filter, sweetSpotAnchor: 'hybrid' })
+                        }
+                        className={`rounded px-2 py-0.5 font-mono text-[11px] transition ${
+                          filter.sweetSpotAnchor === 'hybrid'
+                            ? 'bg-blue-600 font-semibold text-white'
+                            : 'text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        Hybrid ({analysis.hybridRating})
+                      </button>
+                    </div>
                   </div>
+                  <span className="font-mono text-[10px] text-blue-300/90">
+                    {filter.sweetSpotAnchor === 'hybrid'
+                      ? analysis.hybridSummary
+                      : 'Official CF rating'}
+                  </span>
                 </div>
-                <span className="font-mono text-[10px] text-slate-500">
-                  {filter.sweetSpotAnchor === 'hybrid'
-                    ? analysis.hybridSummary
-                    : 'Anchored strictly to official CF rating'}
-                </span>
+                <p className="mt-2 border-t border-[#1b2436] pt-2 text-[11px] leading-relaxed text-slate-400">
+                  {filter.sweetSpotAnchor === 'hybrid' ? (
+                    <>
+                      <strong className="text-slate-300">How Hybrid works:</strong> Steps up +100
+                      only when you prove comfort at a tier (≥10 solves, ≤2.5 avg wrong tries, ≥45%
+                      finish rate, ≥50% solved cleanly within 60m, ≥3 core tags, recent solves;
+                      capped at +200 above contest rating).
+                    </>
+                  ) : (
+                    <>
+                      <strong className="text-slate-300">How Contest works:</strong> Strictly uses
+                      your official Codeforces contest rating (changes only when you participate in
+                      rated contests).
+                    </>
+                  )}
+                </p>
               </div>
             )}
 
